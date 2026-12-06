@@ -679,16 +679,44 @@ function selectModel(modelId, notify = true) {
     badges.push(
       `<span class="inline-flex items-center gap-1 px-2 py-1 rounded-[6px] ui-badge text-[var(--text-secondary)]">${uiIcon("check", "ui-ic-sm text-[var(--status-success)]")}Vibe 参考${spec.vibe_raw_image_free ? " (原图免费)" : ""}</span>`
     );
+  } else if (!spec.supports_precise_ref) {
+    badges.push(`<span class="inline-flex items-center gap-1 px-2 py-1 rounded-[6px] ui-badge text-[var(--text-muted)]">${escapeHtml(spec.short_name)} 暂不支持 Vibe/Precise</span>`);
   } else {
-    badges.push(`<span class="inline-flex items-center gap-1 px-2 py-1 rounded-[6px] ui-badge text-[var(--text-muted)]">V5 暂不支持 Vibe/Precise</span>`);
+    badges.push(`<span class="inline-flex items-center gap-1 px-2 py-1 rounded-[6px] ui-badge text-[var(--text-muted)]">暂不支持 Vibe</span>`);
   }
   if (spec.supports_precise_ref) {
-    badges.push(`<span class="inline-flex items-center gap-1 px-2 py-1 rounded-[6px] ui-badge text-[var(--text-secondary)]">${uiIcon("check", "ui-ic-sm text-[var(--status-success)]")}Precise 精准参考</span>`);
+    const pLabel = spec.precise_ref_supports_outfit ? "Precise 精准参考 (含服装)" : "Precise 精准参考";
+    badges.push(`<span class="inline-flex items-center gap-1 px-2 py-1 rounded-[6px] ui-badge text-[var(--text-secondary)]">${uiIcon("check", "ui-ic-sm text-[var(--status-success)]")}${pLabel}</span>`);
   }
   if (spec.supports_smea) {
     badges.push(`<span class="inline-flex items-center gap-1 px-2 py-1 rounded-[6px] ui-badge text-[var(--text-secondary)]">${uiIcon("check", "ui-ic-sm text-[var(--status-success)]")}SMEA/DYN</span>`);
   }
   capEl.innerHTML = badges.join("");
+
+  // 1b. Sync V5 Effort Toggle (High vs Medium 14-step) & Locked Steps
+  const effortBar = document.getElementById("v5-effort-bar");
+  if (effortBar) {
+    effortBar.classList.toggle("hidden", !spec.supports_effort_toggle);
+    const hiBtn = document.getElementById("effort-btn-high");
+    const mdBtn = document.getElementById("effort-btn-medium");
+    const isMed = spec.effort_level === "medium";
+    if (hiBtn) hiBtn.className = `spring-btn px-2 py-0.5 rounded-[4px] transition-colors ${!isMed ? "ui-btn-accent font-semibold" : "text-[var(--text-muted)] hover:text-[var(--text-primary)]"}`;
+    if (mdBtn) mdBtn.className = `spring-btn px-2 py-0.5 rounded-[4px] transition-colors ${isMed ? "ui-btn-accent font-semibold" : "text-[var(--text-muted)] hover:text-[var(--text-primary)]"}`;
+  }
+  const stepsSlider = document.getElementById("steps-slider");
+  const stepsValEl = document.getElementById("steps-val");
+  if (spec.locked_steps) {
+    state.steps = Number(spec.locked_steps);
+    if (stepsSlider) { stepsSlider.value = String(state.steps); stepsSlider.disabled = true; }
+    if (stepsValEl) stepsValEl.textContent = `${state.steps} (锁定)`;
+  } else {
+    if (stepsSlider) stepsSlider.disabled = false;
+    if (state.steps === 14 && spec.default_steps && spec.default_steps !== 14) {
+      state.steps = Number(spec.default_steps);
+      if (stepsSlider) stepsSlider.value = String(state.steps);
+    }
+    if (stepsValEl) stepsValEl.textContent = String(state.steps);
+  }
 
   // 2. Sync V5 Exclusive Alpha Transparency Bar
   const alphaBar = document.getElementById("v5-alpha-bar");
@@ -732,12 +760,13 @@ function selectModel(modelId, notify = true) {
   const refCapPill = document.getElementById("ref-cap-pill");
   const v5UnsupBox = document.getElementById("ref-v5-unsupported-box");
   const vibeSupBox = document.getElementById("ref-vibe-supported-box");
+  const vibeInnerBox = document.getElementById("ref-vibe-inner-box");
   const precSupBox = document.getElementById("ref-precise-supported-box");
+  const precBadge = document.getElementById("precise-ref-badge");
   const vibeCostHint = document.getElementById("vibe-cost-hint");
   const vibeUploadLabel = document.getElementById("vibe-upload-label");
 
   if (!spec.supports_vibe && !spec.supports_precise_ref) {
-    // V5: Neither Vibe nor Precise Ref is supported
     if (refCapPill) {
       refCapPill.textContent = `${spec.short_name} 暂不支持参考图`;
       refCapPill.className = "text-[12px] px-2 py-1 rounded-[6px] ui-badge text-[var(--status-warning)]";
@@ -747,7 +776,17 @@ function selectModel(modelId, notify = true) {
   } else {
     v5UnsupBox?.classList.add("hidden");
     vibeSupBox?.classList.remove("hidden");
-    if (spec.vibe_raw_image_free) {
+    vibeInnerBox?.classList.toggle("hidden", !spec.supports_vibe);
+    precSupBox?.classList.toggle("hidden", !spec.supports_precise_ref);
+    if (precBadge) {
+      precBadge.textContent = spec.precise_ref_supports_outfit ? "V5 · 5 Anlas · 含服装参考" : "V4.5 · 5 Anlas";
+    }
+    if (!spec.supports_vibe && spec.supports_precise_ref) {
+      if (refCapPill) {
+        refCapPill.textContent = "支持 V5 Precise 精准参考 (含服装)";
+        refCapPill.className = "text-[12px] px-2 py-1 rounded-[6px] ui-badge text-[var(--text-primary)]";
+      }
+    } else if (spec.vibe_raw_image_free) {
       if (refCapPill) {
         refCapPill.textContent = "V3 原图 Vibe 0点数免费";
         refCapPill.className = "text-[12px] px-2 py-1 rounded-[6px] ui-badge text-[var(--status-success)]";
@@ -762,7 +801,7 @@ function selectModel(modelId, notify = true) {
       if (vibeCostHint) vibeCostHint.textContent = "导入 .naiv4vibe 0点数免费 (原图编码需 2 Anlas)";
       if (vibeUploadLabel) vibeUploadLabel.textContent = "导入 .naiv4vibe (0点数) 或参考图";
     }
-    precSupBox?.classList.toggle("hidden", !spec.supports_precise_ref);
+    renderPreciseRefList();
   }
 
   // 6. Sync UC Presets Dropdown, Sampler Dropdown, Scheduler Dropdown
@@ -1706,6 +1745,7 @@ function handlePreciseRefUpload(event) {
         name: file.name,
         image: ev.target.result,
         mode: "character&style",
+        prefer_same_outfit: false,
         strength: 1.0,
         fidelity: 1.0,
       });
@@ -1727,33 +1767,44 @@ function renderPreciseRefList() {
   const wrap = document.getElementById("precise-refs-list");
   if (!wrap) return;
   updateLeftRefsBadge();
+  const spec = state.models?.[state.currentModel] || {};
+  const supportsOutfit = Boolean(spec.precise_ref_supports_outfit);
+  const hasFidelity = spec.precise_ref_has_fidelity !== false;
   if (!state.preciseRefs.length) {
-    wrap.innerHTML = `<div class="text-[12px] text-[var(--text-muted)]">未添加精准参考图（适合锁定特定角色脸型与服装细节）</div>`;
+    wrap.innerHTML = `<div class="text-[12px] text-[var(--text-muted)]">${supportsOutfit ? "未添加精准参考图（V5 支持角色、画风与全新 Outfit 服装参考）" : "未添加精准参考图（适合锁定特定角色脸型与画风细节）"}</div>`;
     return;
   }
   wrap.innerHTML = state.preciseRefs
-    .map(
-      (r, i) => `
+    .map((r, i) => {
+      const canPreferOutfit = supportsOutfit && (r.mode === "character" || r.mode === "character&style");
+      const outfitOpts = supportsOutfit
+        ? `<option value="outfit" ${r.mode === "outfit" ? "selected" : ""}>仅服装 (V5)</option>
+           <option value="character&outfit" ${r.mode === "character&outfit" ? "selected" : ""}>角色+服装</option>
+           <option value="character&style&outfit" ${r.mode === "character&style&outfit" ? "selected" : ""}>角色+画风+服装</option>`
+        : "";
+      return `
       <div class="p-2 rounded-[10px] ui-card space-y-2">
         <div class="flex items-center justify-between gap-2">
           <div class="flex items-center gap-2 min-w-0">
             <img src="${r.image}" alt="" class="w-8 h-8 rounded-[6px] object-cover shrink-0 border border-[var(--border-control)]" />
             <span class="truncate font-mono text-[12px]">${escapeHtml(r.name || `Ref #${i + 1}`)}</span>
           </div>
-          <select onchange="state.preciseRefs[${i}].mode=this.value" class="ui-well rounded-[6px] px-2 py-1 text-[12px]">
+          <select onchange="state.preciseRefs[${i}].mode=this.value; renderPreciseRefList();" class="ui-well rounded-[6px] px-2 py-1 text-[12px]">
             <option value="character&style" ${r.mode === "character&style" ? "selected" : ""}>角色+画风</option>
             <option value="character" ${r.mode === "character" ? "selected" : ""}>仅角色</option>
             <option value="style" ${r.mode === "style" ? "selected" : ""}>仅画风</option>
+            ${outfitOpts}
           </select>
           <button type="button" onclick="removePreciseRef(${i})" class="text-[var(--status-danger)] text-[12px] shrink-0">移除</button>
         </div>
-        <div class="grid grid-cols-2 gap-2 text-[12px]">
-          <label class="flex items-center gap-1">强度 <input type="range" min="0.1" max="1.0" step="0.05" value="${r.strength}" oninput="state.preciseRefs[${i}].strength=parseFloat(this.value)" class="flex-1" /></label>
-          <label class="flex items-center gap-1">保真 <input type="range" min="0.1" max="1.0" step="0.05" value="${r.fidelity}" oninput="state.preciseRefs[${i}].fidelity=parseFloat(this.value)" class="flex-1" /></label>
+        <div class="grid ${hasFidelity ? "grid-cols-2" : "grid-cols-1"} gap-2 text-[12px]">
+          <label class="flex items-center gap-1.5">强度 <input type="range" min="0.1" max="1.0" step="0.05" value="${r.strength}" oninput="state.preciseRefs[${i}].strength=parseFloat(this.value)" class="flex-1" /></label>
+          ${hasFidelity ? `<label class="flex items-center gap-1.5">保真 <input type="range" min="0.1" max="1.0" step="0.05" value="${r.fidelity}" oninput="state.preciseRefs[${i}].fidelity=parseFloat(this.value)" class="flex-1" /></label>` : ""}
         </div>
+        ${canPreferOutfit ? `<label class="flex items-center gap-1.5 text-[11.5px] text-[var(--text-secondary)] cursor-pointer select-none"><input type="checkbox" ${r.prefer_same_outfit ? "checked" : ""} onchange="state.preciseRefs[${i}].prefer_same_outfit=this.checked" />保持同款穿搭 (Prefer same outfit)</label>` : ""}
       </div>
-    `
-    )
+    `;
+    })
     .join("");
 }
 
@@ -2032,7 +2083,13 @@ function buildGeneratePayload() {
     artist_mix: state.activeArtistMix,
     vibes: state.vibes,
     precise_refs: spec?.supports_precise_ref
-      ? state.preciseRefs.map(({ image, mode, strength, fidelity }) => ({ image, mode, strength, fidelity }))
+      ? state.preciseRefs.map(({ image, mode, prefer_same_outfit, strength, fidelity }) => ({
+          image,
+          mode,
+          prefer_same_outfit: Boolean(prefer_same_outfit),
+          strength,
+          fidelity,
+        }))
       : [],
     image: state.stageImageB64,
     strength: parseFloat(document.getElementById("i2i-strength")?.value || "0.65"),

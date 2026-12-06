@@ -55,10 +55,26 @@ def test_model_capability_matrix():
     v5 = get_model_spec("nai-diffusion-5-full")
     assert v5["family"] == "v5"
     assert v5["supports_vibe"] is False
-    assert v5["supports_precise_ref"] is False
+    assert v5["supports_precise_ref"] is True
+    assert v5["precise_ref_supports_outfit"] is True
+    assert v5["precise_ref_has_fidelity"] is False
+    assert v5["supports_effort_toggle"] is True
+    assert v5["effort_level"] == "high"
     assert v5["supports_alpha_transparency"] is True
     assert v5["supports_multi_char"] is True
     assert v5["supports_smea"] is False
+
+    v5m = get_model_spec("nai-diffusion-5-full-medium")
+    assert v5m["family"] == "v5"
+    assert v5m["effort_level"] == "medium"
+    assert v5m["locked_steps"] == 14
+    assert v5m["locked_sampler"] == "k_euler_ancestral"
+    assert v5m["supports_precise_ref"] is False
+    assert v5m["inpaint_model"] == "nai-diffusion-5-full-medium-inpainting"
+
+    v5c = get_model_spec("nai-diffusion-5-curated")
+    assert v5c["supports_precise_ref"] is True
+    assert v5c["precise_ref_supports_outfit"] is True
 
     v45 = get_model_spec("nai-diffusion-4-5-full")
     assert v45["family"] == "v4_5"
@@ -78,6 +94,83 @@ def test_model_capability_matrix():
     assert v3["supports_multi_char"] is False
     assert v3["supports_numeric_weight"] is False
     assert v3["supports_smea"] is True
+
+
+def test_v5_precise_ref_outfit_and_medium_effort_constraints(monkeypatch):
+    """Verify V5 Precise Ref (outfit + prefer_same_outfit) payload, infill block, and V5 Medium 14-step lock."""
+    import asyncio
+    import io
+    import zipfile
+    from types import SimpleNamespace
+    from PIL import Image
+    import backend.nai_client as nc
+
+    captured_payloads = []
+    img_buf = io.BytesIO()
+    Image.new("RGB", (64, 64), (10, 20, 30)).save(img_buf, format="PNG")
+    zip_buf = io.BytesIO()
+    with zipfile.ZipFile(zip_buf, "w") as zf:
+        zf.writestr("image_0.png", img_buf.getvalue())
+    fake_zip_bytes = zip_buf.getvalue()
+
+    async def fake_post(_client, _url, _headers, payload, _label):
+        captured_payloads.append(payload)
+        return SimpleNamespace(content=fake_zip_bytes, status_code=200)
+
+    monkeypatch.setattr(nc, "_post_nai_with_retry", fake_post)
+    monkeypatch.setattr(nc, "load_config", lambda: {"api_token": "pst-test-dummy", "base_url": "https://image.novelai.net", "opus_free_guard": False})
+    monkeypatch.setattr(nc, "add_gallery_item", lambda item: {"id": 999, **item})
+
+    # 1. V5 Full with Outfit + Prefer Same Outfit
+    asyncio.run(
+        nc.generate_image({
+            "model": "nai-diffusion-5-full",
+            "prompt": "1girl",
+            "width": 832,
+            "height": 1216,
+            "steps": 28,
+            "opus_free_guard": False,
+            "precise_refs": [
+                {"image": "AAAA", "mode": "outfit", "strength": 0.9, "fidelity": 0.5},
+                {"image": "BBBB", "mode": "character", "prefer_same_outfit": True, "strength": 0.85, "fidelity": 0.5},
+            ],
+        })
+    )
+    p1 = captured_payloads[-1]["parameters"]
+    assert p1["director_reference_descriptions"][0]["caption"]["base_caption"] == "outfit"
+    assert p1["director_reference_descriptions"][1]["caption"]["base_caption"] == "character&outfit"
+    assert p1["director_reference_secondary_strength_values"] == [0.0, 0.0]
+
+    # 2. V5 Medium Effort locks steps=14, sampler=k_euler_ancestral, cfg_rescale=0.0
+    asyncio.run(
+        nc.generate_image({
+            "model": "nai-diffusion-5-full-medium",
+            "prompt": "1girl",
+            "width": 832,
+            "height": 1216,
+            "steps": 28,
+            "sampler": "k_dpmpp_2m",
+            "cfg_rescale": 0.4,
+            "opus_free_guard": False,
+        })
+    )
+    p2 = captured_payloads[-1]["parameters"]
+    assert captured_payloads[-1]["model"] == "nai-diffusion-5-full-medium"
+    assert p2["steps"] == 14
+    assert p2["sampler"] == "k_euler_ancestral"
+    assert p2["cfg_rescale"] == 0.0
+
+    # 3. V5 Medium rejects Precise Reference; V5 Full rejects Precise Reference on infill
+    for bad_req in (
+        {"model": "nai-diffusion-5-full-medium", "prompt": "1girl", "opus_free_guard": False, "precise_refs": [{"image": "AAAA", "mode": "outfit"}]},
+        {"model": "nai-diffusion-5-full", "action": "infill", "image": "AAAA", "mask": "BBBB", "prompt": "1girl", "opus_free_guard": False, "precise_refs": [{"image": "AAAA", "mode": "outfit"}]},
+    ):
+        raised = False
+        try:
+            asyncio.run(nc.generate_image(bad_req))
+        except ValueError:
+            raised = True
+        assert raised is True
 
 
 def test_opus_cost_estimator():

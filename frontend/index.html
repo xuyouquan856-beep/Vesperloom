@@ -519,6 +519,18 @@
 
           <!-- 底部共享内联开关 -->
           <div class="rounded-[8px] ui-subgroup px-3 py-2 space-y-2">
+            <div id="v5-effort-bar" class="flex items-center justify-between gap-2 pb-2 border-b border-[var(--border-hairline)]">
+              <div class="inline-flex items-center gap-1">
+                <span class="text-[12.5px] text-[var(--text-primary)] font-medium">V5 算力档位 (Effort)</span>
+                <button type="button" class="ui-info-btn" title="High 为完整 28 步（支持精准参考）；Medium 为 14 步省配额蒸馏档" aria-label="V5算力档位说明">
+                  <svg class="ui-ic-sm ui-ic" aria-hidden="true"><use href="#ic-info"/></svg>
+                </button>
+              </div>
+              <div class="inline-flex items-center p-0.5 rounded-[6px] bg-[var(--segmented-bg)] border border-[var(--border-hairline)] text-[11px] font-mono">
+                <button type="button" id="effort-btn-high" onclick="selectModel('nai-diffusion-5-full')" class="spring-btn px-2 py-0.5 rounded-[4px] transition-colors">High</button>
+                <button type="button" id="effort-btn-medium" onclick="selectModel('nai-diffusion-5-full-medium')" class="spring-btn px-2 py-0.5 rounded-[4px] transition-colors">Medium</button>
+              </div>
+            </div>
             <div id="v5-alpha-bar" class="flex items-center justify-between gap-2">
               <div class="inline-flex items-center gap-1">
                 <span class="text-[12.5px] text-[var(--text-primary)] font-medium">透明底 (Alpha)</span>
@@ -731,13 +743,14 @@
                 </button>
               </div>
               <div class="flex flex-wrap gap-1.5">
-                <button onclick="selectModel('nai-diffusion-4-5-full')" class="spring-btn px-2.5 py-1 rounded-[6px] ui-btn-accent text-[11.5px] font-medium">切至 V4.5 Full</button>
+                <button onclick="selectModel('nai-diffusion-5-full')" class="spring-btn px-2.5 py-1 rounded-[6px] ui-btn-accent text-[11.5px] font-medium">切至 V5 Full (含服装参考)</button>
+                <button onclick="selectModel('nai-diffusion-4-5-full')" class="spring-btn px-2.5 py-1 rounded-[6px] ui-btn text-[11.5px]">切至 V4.5 Full</button>
                 <button onclick="selectModel('nai-diffusion-3')" class="spring-btn px-2.5 py-1 rounded-[6px] ui-btn text-[11.5px]">切至 Anime V3</button>
               </div>
             </div>
 
             <div id="ref-vibe-supported-box" class="hidden space-y-2">
-              <div class="rounded-[8px] ui-subgroup p-2.5 space-y-2">
+              <div id="ref-vibe-inner-box" class="rounded-[8px] ui-subgroup p-2.5 space-y-2">
                 <div class="flex items-center justify-between text-[12px]">
                   <span class="font-medium">风格迁移 (Vibe Transfer)</span>
                   <span id="vibe-cost-hint" class="text-[11.5px] text-[var(--status-success)] font-mono">.naiv4vibe 0点数</span>
@@ -755,8 +768,8 @@
 
               <div id="ref-precise-supported-box" class="hidden rounded-[8px] ui-subgroup p-2.5 space-y-2">
                 <div class="flex items-center justify-between text-[12px]">
-                  <span class="font-medium">精准参考 (Precise)</span>
-                  <span class="text-[11.5px] px-1.5 py-0.5 rounded-[4px] ui-badge text-[var(--status-warning)] font-mono">V4.5 · 5 Anlas</span>
+                  <span class="font-medium">精准参考 (Precise Reference)</span>
+                  <span id="precise-ref-badge" class="text-[11.5px] px-1.5 py-0.5 rounded-[4px] ui-badge text-[var(--status-warning)] font-mono">V5 · 5 Anlas · 含服装参考</span>
                 </div>
                 <div class="flex items-center justify-between gap-2">
                   <label class="spring-btn px-2.5 py-1 rounded-[6px] ui-btn cursor-pointer text-[12px]">

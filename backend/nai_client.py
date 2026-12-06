@@ -495,6 +495,14 @@ async def generate_image(req: Dict[str, Any], cfg: Optional[Dict[str, Any]] = No
     preset_uc = uc_preset_obj["tags"]
     full_uc = _merge_tags_dedup(preset_uc, user_uc)
 
+    # Enforce server-locked parameters for distilled models (e.g. V5 Full Medium Effort)
+    if spec.get("locked_steps") is not None:
+        steps = int(spec["locked_steps"])
+    if spec.get("locked_sampler"):
+        sampler = str(spec["locked_sampler"])
+    if spec.get("locked_cfg_rescale") is not None:
+        cfg_rescale = float(spec["locked_cfg_rescale"])
+
     # Check model feature constraints (strict Frontend-Backend sync)
     vibes = req.get("vibes") or []
     precise_refs = req.get("precise_refs") or []
@@ -502,6 +510,8 @@ async def generate_image(req: Dict[str, Any], cfg: Optional[Dict[str, Any]] = No
         raise ValueError(spec["unsupported_reasons"].get("vibe", f"当前模型 {spec['short_name']} 不支持 Vibe 参考图"))
     if precise_refs and not spec["supports_precise_ref"]:
         raise ValueError(spec["unsupported_reasons"].get("precise_ref", f"当前模型 {spec['short_name']} 不支持 Precise 精准参考"))
+    if precise_refs and action in ("infill", "outpaint"):
+        raise ValueError("NovelAI 暂不支持在局部重绘/扩图模式中同时使用 Precise 精准参考图，请先移除参考图或切回常规生成。")
 
     # Outpaint preparation converts action='outpaint' into action='infill'
     image_b64 = _strip_data_url(str(req.get("image") or ""))
@@ -657,8 +667,10 @@ async def generate_image(req: Dict[str, Any], cfg: Optional[Dict[str, Any]] = No
             if len(ref_imgs) > 1:
                 params["normalize_reference_strength_multiple"] = bool(req.get("normalize_vibe_strength", True))
 
-    # Precise Reference (V4.5 only)
+    # Precise Reference (V5 Full/Curated with Outfit + V4.5 Full/Curated)
     if precise_refs and spec["supports_precise_ref"]:
+        supports_outfit = bool(spec.get("precise_ref_supports_outfit", False))
+        has_fidelity = bool(spec.get("precise_ref_has_fidelity", True))
         d_imgs: List[str] = []
         d_descs: List[Dict[str, Any]] = []
         d_ies: List[float] = []
@@ -668,12 +680,26 @@ async def generate_image(req: Dict[str, Any], cfg: Optional[Dict[str, Any]] = No
             b64_pr = _strip_data_url(str(pr.get("image") or ""))
             if not b64_pr:
                 continue
-            mode_cap = str(pr.get("mode") or "character&style")
+            mode_cap = str(pr.get("mode") or "character&style").strip().lower()
+            prefer_same_outfit = bool(pr.get("prefer_same_outfit", False))
+            if supports_outfit:
+                if prefer_same_outfit and mode_cap in ("character", "character&style"):
+                    mode_cap = f"{mode_cap}&outfit"
+                if mode_cap not in ("character", "style", "character&style", "outfit", "character&outfit", "character&style&outfit"):
+                    mode_cap = "character&style"
+            else:
+                # V4.5 fallback: gracefully downgrade outfit modes so V4.5 never errors
+                if mode_cap in ("outfit", "character&outfit"):
+                    mode_cap = "character"
+                elif mode_cap == "character&style&outfit":
+                    mode_cap = "character&style"
+                elif mode_cap not in ("character", "style", "character&style"):
+                    mode_cap = "character&style"
             d_imgs.append(b64_pr)
             d_descs.append({"caption": {"base_caption": mode_cap, "char_captions": []}, "legacy_uc": False})
             d_ies.append(1.0)
             d_strs.append(_num(pr.get("strength"), 0.8, float))
-            d_sec.append(_num(pr.get("fidelity"), 0.2, float))
+            d_sec.append(_num(pr.get("fidelity"), 0.2, float) if has_fidelity else 0.0)
         if d_imgs:
             params["director_reference_images"] = d_imgs
             params["director_reference_descriptions"] = d_descs
