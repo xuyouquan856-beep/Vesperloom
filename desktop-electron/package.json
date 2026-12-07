@@ -1,7 +1,7 @@
 {
   "name": "vesperloom-desktop",
   "productName": "Vesperloom",
-  "version": "3.0.0",
+  "version": "3.1.0",
   "description": "Vesperloom — Obsidian Atelier Native Desktop Workbench for NovelAI V5/V4.5, Studio Agent, MCP & A2A",
   "main": "main.js",
   "private": true,

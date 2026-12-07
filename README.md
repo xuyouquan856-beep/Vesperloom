@@ -25,7 +25,7 @@
 ## 快速开始
 
 ### 方式一：下载 Windows 桌面便携版（推荐）
-1. 前往 [Releases](https://github.com/xuyouquan856-beep/Vesperloom/releases) 下载 `Vesperloom-v3.0.0-win-x64.zip` 并解压到任意目录（建议非 C 盘，如 `D:\Vesperloom`）。
+1. 前往 [Releases](https://github.com/xuyouquan856-beep/Vesperloom/releases) 下载 `Vesperloom-v3.1.0-win-x64.zip` 并解压到任意目录（建议非 C 盘，如 `D:\Vesperloom`）。
 2. 确保本机已安装 **Python 3.10+**，在解压目录下安装后端依赖：
    ```bash
    pip install -r requirements.txt
