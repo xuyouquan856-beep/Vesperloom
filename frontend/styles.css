@@ -232,22 +232,23 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
-/* Unified Outline SVG Icon System */
+/* Unified Outline SVG Icon System (crisp integer pixels on 24×24 viewBox) */
 .ui-ic {
-  width: 14px;
-  height: 14px;
+  width: 16px;
+  height: 16px;
   stroke: currentColor;
   stroke-width: 1.85;
   fill: none;
   stroke-linecap: round;
   stroke-linejoin: round;
+  shape-rendering: geometricPrecision;
   flex-shrink: 0;
   display: inline-block;
   vertical-align: -2px;
 }
 .ui-ic-sm {
-  width: 12.5px;
-  height: 12.5px;
+  width: 14px;
+  height: 14px;
   stroke-width: 1.9;
 }
 .ui-ic-lg {
@@ -2243,4 +2244,26 @@ html.is-electron-desktop header #bg-menu {
 .agent-quick-model-active {
   background: var(--accent-primary-tint);
   color: var(--accent-primary);
+}
+
+/* Crisp Canvas HUD & Container-Aware Top Bar (never squashes left info pill into a lone "V") */
+#center-panel {
+  container-type: inline-size;
+  container-name: stage;
+}
+#stage-bottom-dock-wrap > .studio-hud {
+  max-width: 780px;
+}
+@container stage (max-width: 760px) {
+  #stage-mode-pill {
+    display: none;
+  }
+}
+@container stage (max-width: 610px) {
+  #stage-info-hud {
+    display: none;
+  }
+  #stage-top-hud-row {
+    justify-content: center;
+  }
 }

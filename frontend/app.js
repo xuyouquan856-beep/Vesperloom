@@ -548,19 +548,27 @@ function renderAccountHeader() {
   const anlasEl = document.getElementById("anlas-display");
   const connPill = document.getElementById("settings-conn-pill");
 
+  const topbarAccBtn = document.getElementById("topbar-account-btn");
   if (acc.connected) {
+    const anlasTotal = Number(acc.anlas ?? 0);
+    const fixedA = Number(acc.fixed_anlas ?? 0);
+    const paidA = Number(acc.purchased_anlas ?? 0);
+    const rem = acc.v5_remaining_percent ?? 100;
     if (tierEl) tierEl.textContent = acc.is_opus ? "Opus" : acc.tier_name;
-    if (v5El) {
-      const rem = acc.v5_remaining_percent ?? 100;
-      v5El.textContent = `V5 ${rem}%`;
+    if (v5El) v5El.textContent = `V5 ${rem}%`;
+    if (anlasEl) anlasEl.textContent = anlasTotal.toLocaleString();
+    if (topbarAccBtn) {
+      topbarAccBtn.title = `${acc.is_opus ? "Opus" : acc.tier_name} · 剩余 ${anlasTotal.toLocaleString()} Anlas（月度 ${fixedA.toLocaleString()} + 付费 ${paidA.toLocaleString()}）· V5 周配额 ${rem}%（点击同步）`;
     }
-    if (anlasEl) anlasEl.textContent = (acc.anlas ?? 0).toLocaleString();
     if (connPill) {
-      connPill.textContent = `已连接 ${acc.is_opus ? "Opus (0点数免费激活)" : acc.tier_name}`;
+      connPill.textContent = `已连接 ${acc.is_opus ? "Opus" : acc.tier_name} · ${anlasTotal.toLocaleString()} Anlas`;
       connPill.className = "px-2.5 py-0.5 rounded-[6px] ui-badge text-[var(--status-success)] text-[12px] font-mono";
     }
   } else {
     if (tierEl) tierEl.textContent = "未连接";
+    if (v5El) v5El.textContent = "V5 —";
+    if (anlasEl) anlasEl.textContent = "—";
+    if (topbarAccBtn) topbarAccBtn.title = "未连接到 NovelAI（点击重试或在设置中检查 API Token）";
     if (connPill) {
       connPill.textContent = "连接异常";
       connPill.className = "px-2.5 py-0.5 rounded-[6px] ui-badge text-[var(--status-danger)] text-[12px] font-mono";
@@ -8297,7 +8305,7 @@ async function testOnboardingNaiConnection() {
     state.account = acc;
     if (typeof renderAccountHeader === "function") renderAccountHeader();
     if (acc.connected) {
-      if (badge) { badge.textContent = `已连通 · ${acc.tier_name || "Opus"} (${acc.total_anlas ?? 0} Anlas)`; badge.style.color = "var(--status-success)"; }
+      if (badge) { badge.textContent = `已连通 · ${acc.tier_name || "Opus"} (${(acc.anlas ?? acc.total_anlas ?? 0).toLocaleString()} Anlas)`; badge.style.color = "var(--status-success)"; }
       showToast("NovelAI 连接成功！");
     } else {
       if (badge) { badge.textContent = "验证失败"; badge.style.color = "var(--status-danger)"; }
