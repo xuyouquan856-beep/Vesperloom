@@ -208,6 +208,91 @@ function renderSimpleGlassSelect(id, options, selectedVal, handlerName) {
     .join("");
 }
 
+// Portal Floating Glass Menu (zero overflow clipping, rich subtitle options, replaces all native <select>)
+let _floatingGlassTrigger = null;
+
+function closeFloatingGlassMenu() {
+  const menu = document.getElementById("floating-glass-select-menu");
+  if (menu) menu.classList.add("hidden");
+  if (_floatingGlassTrigger) {
+    _floatingGlassTrigger.classList.remove("open");
+    _floatingGlassTrigger = null;
+  }
+}
+
+function openFloatingGlassMenu(triggerEl, options, selectedVal, onSelect) {
+  if (!triggerEl || !Array.isArray(options) || !options.length) return;
+  let menu = document.getElementById("floating-glass-select-menu");
+  if (!menu) {
+    menu = document.createElement("div");
+    menu.id = "floating-glass-select-menu";
+    menu.className = "liquid-popover custom-scroll hidden";
+    document.body.appendChild(menu);
+  }
+  const sameTrigger = _floatingGlassTrigger === triggerEl && !menu.classList.contains("hidden");
+  document.querySelectorAll(".glass-select-menu").forEach(m => m.classList.add("hidden"));
+  document.querySelectorAll(".glass-select-trigger").forEach(b => b.classList.remove("open"));
+  closeFloatingGlassMenu();
+  if (sameTrigger) return;
+
+  _floatingGlassTrigger = triggerEl;
+  triggerEl.classList.add("open");
+
+  menu.innerHTML = options
+    .map((opt, idx) => {
+      const active = String(opt.value) === String(selectedVal);
+      return `<button type="button" data-fgs-idx="${idx}" class="glass-select-option ${active ? "active" : ""}">
+        <span class="min-w-0 flex-1">
+          <span class="block truncate">${escapeHtml(opt.label)}</span>
+          ${opt.sub ? `<span class="fgs-sub truncate">${escapeHtml(opt.sub)}</span>` : ""}
+        </span>
+        ${active ? '<span class="text-[11px] font-mono opacity-85 shrink-0">✓</span>' : ""}
+      </button>`;
+    })
+    .join("");
+
+  menu.querySelectorAll("[data-fgs-idx]").forEach(btn => {
+    btn.addEventListener("click", ev => {
+      ev.stopPropagation();
+      const chosen = options[Number(btn.getAttribute("data-fgs-idx"))];
+      closeFloatingGlassMenu();
+      if (chosen && typeof onSelect === "function") onSelect(chosen.value, chosen);
+    });
+  });
+
+  menu.classList.remove("hidden");
+  const rect = triggerEl.getBoundingClientRect();
+  const minW = Math.max(rect.width, 176);
+  menu.style.minWidth = `${Math.min(minW, 300)}px`;
+  menu.style.left = "0px";
+  menu.style.top = "0px";
+  const mRect = menu.getBoundingClientRect();
+
+  let left = rect.left;
+  if (left + mRect.width > window.innerWidth - 12) {
+    left = Math.max(12, rect.right - mRect.width);
+  }
+  let top = rect.bottom + 5;
+  if (top + mRect.height > window.innerHeight - 12 && rect.top - mRect.height - 5 > 12) {
+    top = rect.top - mRect.height - 5;
+  }
+  menu.style.left = `${Math.round(left)}px`;
+  menu.style.top = `${Math.round(top)}px`;
+}
+
+document.addEventListener("click", ev => {
+  const menu = document.getElementById("floating-glass-select-menu");
+  if (!menu || menu.classList.contains("hidden")) return;
+  if (!menu.contains(ev.target) && (!_floatingGlassTrigger || !_floatingGlassTrigger.contains(ev.target))) {
+    closeFloatingGlassMenu();
+  }
+});
+document.addEventListener("keydown", ev => {
+  if (ev.key === "Escape") closeFloatingGlassMenu();
+});
+window.addEventListener("resize", closeFloatingGlassMenu);
+window.addEventListener("scroll", closeFloatingGlassMenu, true);
+
 document.addEventListener("click", e => {
   if (!e.target.closest("[id$='-select-wrap']")) {
     document.querySelectorAll(".glass-select-menu").forEach(m => m.classList.add("hidden"));
@@ -1681,8 +1766,8 @@ function renderCharacterSlots() {
             </div>
             <div class="flex items-center gap-1 text-[11.5px]">
               ${
-                ocOptions
-                  ? `<select onchange="if(this.value){applyOcToCharacterSlot(${idx}, this.value); this.value='';}" class="px-1.5 py-0.5 rounded-[5px] ui-well text-[11px] max-w-[104px]" title="从已保存 OC 角色卡快捷载入"><option value="">载入 OC...</option>${ocOptions}</select>`
+                state.ocCards.length
+                  ? `<button type="button" onclick="openCharOcSelectMenu(${idx}, this)" class="glass-select-trigger compact-xs" title="从已保存 OC 角色卡快捷载入"><span>载入 OC</span><span class="glass-select-chevron">▾</span></button>`
                   : ""
               }
               <button type="button" onclick="removeCharacterSlot(${idx})" class="px-1.5 py-0.5 rounded-[5px] text-[var(--status-danger)] hover:bg-[var(--status-danger-tint)] transition-colors">删除</button>
@@ -1771,6 +1856,63 @@ function removePreciseRef(idx) {
   updateCostEstimate();
 }
 
+function openCharOcSelectMenu(slotIdx, triggerEl) {
+  const opts = (state.ocCards || []).map(o => ({
+    value: String(o.id),
+    label: o.name || `OC #${o.id}`,
+    sub: (o.prompt || "").slice(0, 42),
+  }));
+  openFloatingGlassMenu(triggerEl, opts, "", val => {
+    if (val) applyOcToCharacterSlot(slotIdx, val);
+  });
+}
+
+function getPreciseRefModeOptions(supportsOutfit) {
+  const base = [
+    { value: "character&style", label: "角色 + 画风", sub: "同时锁定角色外貌与整体画风" },
+    { value: "character", label: "仅角色", sub: "提取五官/发型特征，画风自由" },
+    { value: "style", label: "仅画风", sub: "提取笔触、上色与光影质感" },
+  ];
+  if (supportsOutfit) {
+    base.push(
+      { value: "outfit", label: "仅服装 (V5)", sub: "单独提取参考图穿搭与服饰细节" },
+      { value: "character&outfit", label: "角色 + 服装", sub: "同时锁定人物外貌与原版穿搭" },
+      { value: "character&style&outfit", label: "全参考 (V5)", sub: "角色、画风与服装三维同步锁定" }
+    );
+  }
+  return base;
+}
+
+function openPreciseRefModeMenu(idx, triggerEl) {
+  const r = state.preciseRefs[idx];
+  if (!r) return;
+  const spec = state.models?.[state.currentModel] || {};
+  const opts = getPreciseRefModeOptions(Boolean(spec.precise_ref_supports_outfit));
+  openFloatingGlassMenu(triggerEl, opts, r.mode, val => {
+    state.preciseRefs[idx].mode = val;
+    renderPreciseRefList();
+  });
+}
+
+function setPreciseRefStrength(idx, val, rerender = false) {
+  const r = state.preciseRefs[idx];
+  if (!r) return;
+  const num = Number(val);
+  r.strength = Number.isFinite(num) ? num : 1.0;
+  const lbl = document.getElementById(`prec-str-val-${idx}`);
+  if (lbl) lbl.textContent = r.strength.toFixed(2);
+  if (rerender) renderPreciseRefList();
+}
+
+function setPreciseRefFidelity(idx, val) {
+  const r = state.preciseRefs[idx];
+  if (!r) return;
+  const num = Number(val);
+  r.fidelity = Number.isFinite(num) ? num : 1.0;
+  const lbl = document.getElementById(`prec-fid-val-${idx}`);
+  if (lbl) lbl.textContent = r.fidelity.toFixed(2);
+}
+
 function renderPreciseRefList() {
   const wrap = document.getElementById("precise-refs-list");
   if (!wrap) return;
@@ -1778,38 +1920,63 @@ function renderPreciseRefList() {
   const spec = state.models?.[state.currentModel] || {};
   const supportsOutfit = Boolean(spec.precise_ref_supports_outfit);
   const hasFidelity = spec.precise_ref_has_fidelity !== false;
+  const maxStr = supportsOutfit ? 5.0 : 1.0;
+  const minStr = supportsOutfit ? 0.0 : 0.1;
+  const modeOpts = getPreciseRefModeOptions(supportsOutfit);
+
   if (!state.preciseRefs.length) {
-    wrap.innerHTML = `<div class="text-[12px] text-[var(--text-muted)]">${supportsOutfit ? "未添加精准参考图（V5 支持角色、画风与全新 Outfit 服装参考）" : "未添加精准参考图（适合锁定特定角色脸型与画风细节）"}</div>`;
+    wrap.innerHTML = `<div class="text-[12px] text-[var(--text-muted)]">${supportsOutfit ? "未添加精准参考图（V5 支持角色、画风与全新 Outfit 服装参考，强度 0~5.0）" : "未添加精准参考图（适合锁定特定角色脸型与画风细节）"}</div>`;
     return;
   }
   wrap.innerHTML = state.preciseRefs
     .map((r, i) => {
+      const curStr = Math.min(maxStr, Math.max(minStr, Number(r.strength ?? 1.0)));
+      const curModeObj = modeOpts.find(o => o.value === r.mode) || modeOpts[0];
       const canPreferOutfit = supportsOutfit && (r.mode === "character" || r.mode === "character&style");
-      const outfitOpts = supportsOutfit
-        ? `<option value="outfit" ${r.mode === "outfit" ? "selected" : ""}>仅服装 (V5)</option>
-           <option value="character&outfit" ${r.mode === "character&outfit" ? "selected" : ""}>角色+服装</option>
-           <option value="character&style&outfit" ${r.mode === "character&style&outfit" ? "selected" : ""}>角色+画风+服装</option>`
-        : "";
       return `
-      <div class="p-2 rounded-[10px] ui-card space-y-2">
+      <div class="p-2.5 rounded-[10px] ui-card space-y-2">
         <div class="flex items-center justify-between gap-2">
           <div class="flex items-center gap-2 min-w-0">
             <img src="${r.image}" alt="" class="w-8 h-8 rounded-[6px] object-cover shrink-0 border border-[var(--border-control)]" />
-            <span class="truncate font-mono text-[12px]">${escapeHtml(r.name || `Ref #${i + 1}`)}</span>
+            <span class="truncate font-mono text-[11.5px]">${escapeHtml(r.name || `Ref #${i + 1}`)}</span>
           </div>
-          <select onchange="state.preciseRefs[${i}].mode=this.value; renderPreciseRefList();" class="ui-well rounded-[6px] px-2 py-1 text-[12px]">
-            <option value="character&style" ${r.mode === "character&style" ? "selected" : ""}>角色+画风</option>
-            <option value="character" ${r.mode === "character" ? "selected" : ""}>仅角色</option>
-            <option value="style" ${r.mode === "style" ? "selected" : ""}>仅画风</option>
-            ${outfitOpts}
-          </select>
-          <button type="button" onclick="removePreciseRef(${i})" class="text-[var(--status-danger)] text-[12px] shrink-0">移除</button>
+          <div class="flex items-center gap-1.5 shrink-0">
+            <button type="button" onclick="openPreciseRefModeMenu(${i}, this)" class="glass-select-trigger compact" title="点击选择精准参考模式">
+              <span class="truncate">${escapeHtml(curModeObj.label)}</span>
+              <span class="glass-select-chevron">▾</span>
+            </button>
+            <button type="button" onclick="removePreciseRef(${i})" class="px-1.5 py-0.5 rounded-[5px] text-[var(--status-danger)] hover:bg-[var(--status-danger-tint)] text-[11.5px] shrink-0">移除</button>
+          </div>
         </div>
-        <div class="grid ${hasFidelity ? "grid-cols-2" : "grid-cols-1"} gap-2 text-[12px]">
-          <label class="flex items-center gap-1.5">强度 <input type="range" min="0.1" max="1.0" step="0.05" value="${r.strength}" oninput="state.preciseRefs[${i}].strength=parseFloat(this.value)" class="flex-1" /></label>
-          ${hasFidelity ? `<label class="flex items-center gap-1.5">保真 <input type="range" min="0.1" max="1.0" step="0.05" value="${r.fidelity}" oninput="state.preciseRefs[${i}].fidelity=parseFloat(this.value)" class="flex-1" /></label>` : ""}
+        <div class="space-y-1.5 text-[11.5px]">
+          <div class="flex items-center gap-2">
+            <span class="text-[var(--text-secondary)] shrink-0">强度</span>
+            <input type="range" min="${minStr}" max="${maxStr}" step="0.05" value="${curStr}" oninput="setPreciseRefStrength(${i}, this.value)" class="flex-1" />
+            <button type="button" id="prec-str-val-${i}" onclick="setPreciseRefStrength(${i}, 1.0, true)" class="font-mono text-[11px] px-1.5 py-0.5 rounded-[4px] ui-badge text-[var(--text-primary)] tabular-nums shrink-0" title="点击重置为标准值 1.00">${curStr.toFixed(2)}</button>
+          </div>
+          ${
+            supportsOutfit
+              ? `<div class="flex items-center justify-between gap-1 text-[10.5px] text-[var(--text-muted)]">
+                  <span>V5 支持 0 ~ 5.0（1.0 为基准）</span>
+                  <div class="inline-flex items-center gap-1 font-mono">
+                    <button type="button" onclick="setPreciseRefStrength(${i}, 0.5, true)" class="px-1.5 py-0.5 rounded-[4px] ui-btn">0.5</button>
+                    <button type="button" onclick="setPreciseRefStrength(${i}, 1.0, true)" class="px-1.5 py-0.5 rounded-[4px] ui-btn">1.0</button>
+                    <button type="button" onclick="setPreciseRefStrength(${i}, 2.0, true)" class="px-1.5 py-0.5 rounded-[4px] ui-btn">2.0</button>
+                  </div>
+                </div>`
+              : ""
+          }
+          ${
+            hasFidelity
+              ? `<div class="flex items-center gap-2">
+                  <span class="text-[var(--text-secondary)] shrink-0">保真</span>
+                  <input type="range" min="0.1" max="1.0" step="0.05" value="${r.fidelity}" oninput="setPreciseRefFidelity(${i}, this.value)" class="flex-1" />
+                  <span id="prec-fid-val-${i}" class="font-mono text-[11px] px-1.5 py-0.5 rounded-[4px] ui-badge text-[var(--text-primary)] tabular-nums shrink-0">${Number(r.fidelity ?? 1.0).toFixed(2)}</span>
+                </div>`
+              : ""
+          }
         </div>
-        ${canPreferOutfit ? `<label class="flex items-center gap-1.5 text-[11.5px] text-[var(--text-secondary)] cursor-pointer select-none"><input type="checkbox" ${r.prefer_same_outfit ? "checked" : ""} onchange="state.preciseRefs[${i}].prefer_same_outfit=this.checked" />保持同款穿搭 (Prefer same outfit)</label>` : ""}
+        ${canPreferOutfit ? `<label class="flex items-center gap-1.5 text-[11.5px] text-[var(--text-secondary)] cursor-pointer"><input type="checkbox" ${r.prefer_same_outfit ? "checked" : ""} onchange="state.preciseRefs[${i}].prefer_same_outfit=this.checked" />保持同款穿搭 (Prefer same outfit)</label>` : ""}
       </div>
     `;
     })
@@ -5706,7 +5873,7 @@ async function loadMcpConsoleInfo() {
     const tokEl = document.getElementById("ext-auth-token");
     if (tokEl && !tokEl.value) tokEl.placeholder = g.external_agent_token_masked ? `已配置: ${g.external_agent_token_masked}` : "未设置（开启鉴权后点击右侧按钮一键生成 Bearer Token）";
     const maxEl = document.getElementById("ext-max-images");
-    if (maxEl) maxEl.value = String(g.external_agent_max_images || 1);
+    if (maxEl) setExtMaxImages(g.external_agent_max_images || 1);
     const opusEl = document.getElementById("ext-opus-guard");
     if (opusEl) opusEl.checked = g.external_agent_opus_guard !== false;
     const genEl = document.getElementById("ext-allow-generate");
@@ -5718,15 +5885,42 @@ async function loadMcpConsoleInfo() {
     renderExternalAgentTasks(info.recent_tasks || []);
 
     const sel = document.getElementById("mcp-tool-select");
+    const lbl = document.getElementById("mcp-tool-label");
     if (sel && Array.isArray(info.tools) && info.tools.length) {
       const prev = sel.value;
-      sel.innerHTML = info.tools
-        .map(t => `<option value="${escapeHtml(t.name)}">${escapeHtml(t.name)}</option>`)
-        .join("");
-      if (info.tools.some(t => t.name === prev)) sel.value = prev;
+      const chosen = info.tools.some(t => t.name === prev) ? prev : info.tools[0].name;
+      sel.value = chosen;
+      if (lbl) lbl.textContent = chosen;
       onMcpToolSelectChange(false);
     }
   } catch (e) {}
+}
+
+function setExtMaxImages(val) {
+  const n = Math.max(1, Math.min(4, Number(val) || 1));
+  const el = document.getElementById("ext-max-images");
+  if (el) el.value = String(n);
+  document.querySelectorAll("#ext-max-images-seg [data-ext-max]").forEach(btn => {
+    const act = Number(btn.getAttribute("data-ext-max")) === n;
+    btn.className = `spring-btn px-2 py-0.5 rounded-[4px] ${act ? "ui-btn-accent font-semibold" : "text-[var(--text-muted)] hover:text-[var(--text-primary)]"}`;
+  });
+}
+
+function openMcpToolSelectMenu(triggerEl) {
+  const tools = _mcpCatalogCache?.tools || [{ name: "nai_delegate_art_task", description: "端到端艺术委托与生图" }];
+  const cur = document.getElementById("mcp-tool-select")?.value || tools[0]?.name || "";
+  const opts = tools.map(t => ({
+    value: t.name,
+    label: t.name,
+    sub: (t.description || "").slice(0, 44),
+  }));
+  openFloatingGlassMenu(triggerEl, opts, cur, val => {
+    const sel = document.getElementById("mcp-tool-select");
+    const lbl = document.getElementById("mcp-tool-label");
+    if (sel) sel.value = val;
+    if (lbl) lbl.textContent = val;
+    onMcpToolSelectChange(true);
+  });
 }
 
 function onMcpToolSelectChange(updateArgs = true) {
@@ -7180,10 +7374,43 @@ function setupGlobalHotkeys() {
 // ================= V2.1 Director 24-Emotion Picker & Artist AB Test =================
 function populateDirectorEmotions() {
   const sel = document.getElementById("director-emotion-select");
+  const lbl = document.getElementById("director-emotion-label");
   if (!sel || !state.emotions.length) return;
-  sel.innerHTML = state.emotions
-    .map(em => `<option value="${escapeHtml(em.id)}">${escapeHtml(em.label)} (${escapeHtml(em.id)})</option>`)
-    .join("");
+  const cur = state.emotions.find(e => e.id === sel.value) || state.emotions[0];
+  sel.value = cur.id;
+  if (lbl) lbl.textContent = cur.label;
+}
+
+function openDirectorEmotionMenu(triggerEl) {
+  const sel = document.getElementById("director-emotion-select");
+  const lbl = document.getElementById("director-emotion-label");
+  const opts = (state.emotions || []).map(em => ({
+    value: em.id,
+    label: em.label,
+    sub: em.id,
+  }));
+  openFloatingGlassMenu(triggerEl, opts, sel?.value || "happy", (val, item) => {
+    if (sel) sel.value = val;
+    if (lbl && item) lbl.textContent = item.label;
+  });
+}
+
+function openXyzTypeMenu(axis, triggerEl) {
+  const isY = axis === "y";
+  const opts = [
+    ...(isY ? [{ value: "none", label: "单轴对照（仅 X 轴）", sub: "仅沿 X 轴生成单行对比图" }] : []),
+    { value: "scale", label: "CFG / 引导系数", sub: "对比不同提示词引导强度" },
+    { value: "steps", label: "步数 (Steps)", sub: "对比采样步数细节收敛" },
+    { value: "sampler", label: "采样器 (Sampler)", sub: "对比不同采样算法质感" },
+    { value: "prompt_prepend", label: "画师 / 前缀词替换", sub: "固定种子横向对比不同画师串" },
+  ];
+  const inp = document.getElementById(`xyz-${axis}-type`);
+  const lbl = document.getElementById(`xyz-${axis}-label`);
+  openFloatingGlassMenu(triggerEl, opts, inp?.value || (isY ? "none" : "scale"), (val, item) => {
+    if (inp) inp.value = val;
+    if (lbl && item) lbl.textContent = item.label;
+    applyXyzPreset(axis);
+  });
 }
 
 function openDirectorEmotionBar() {

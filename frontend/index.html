@@ -981,7 +981,11 @@
         <div id="director-emotion-bar" class="pointer-events-auto hidden w-full p-2.5 rounded-[12px] studio-hud flex flex-wrap items-center justify-between gap-2 text-[12.5px]">
           <div class="flex items-center gap-2 flex-wrap">
             <span class="font-medium text-[var(--text-primary)]">表情微调 (24种):</span>
-            <select id="director-emotion-select" class="ui-well rounded-[6px] px-2 py-1 text-[12.5px]"></select>
+            <input id="director-emotion-select" type="hidden" value="happy" />
+            <button id="director-emotion-trigger" type="button" onclick="openDirectorEmotionMenu(this)" class="glass-select-trigger compact" aria-label="选择表情">
+              <span id="director-emotion-label" class="truncate">开心微笑 (Happy)</span>
+              <span class="glass-select-chevron">▾</span>
+            </button>
             <span class="text-[12px] text-[var(--text-muted)]">Defry: <strong id="director-defry-val" class="tabular-nums">0</strong></span>
             <input id="director-defry-range" type="range" min="0" max="5" step="1" value="0" oninput="document.getElementById('director-defry-val').textContent=this.value" class="w-16" />
           </div>
@@ -1548,15 +1552,16 @@
                 <span class="text-[var(--text-secondary)]">开启 Bearer Token 鉴权</span>
                 <input id="ext-auth-enabled" type="checkbox" class="accent-[var(--accent-primary)]" />
               </label>
-              <label class="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-[7px] ui-well">
+              <div class="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-[7px] ui-well">
                 <span class="text-[var(--text-secondary)]">单次外部任务最大出图</span>
-                <select id="ext-max-images" class="bg-transparent font-mono text-[12px] text-[var(--text-primary)] focus:outline-none">
-                  <option value="1">1 张（推荐）</option>
-                  <option value="2">2 张</option>
-                  <option value="3">3 张</option>
-                  <option value="4">4 张</option>
-                </select>
-              </label>
+                <input id="ext-max-images" type="hidden" value="1" />
+                <div id="ext-max-images-seg" class="inline-flex items-center p-0.5 rounded-[6px] bg-[var(--segmented-bg)] border border-[var(--border-hairline)] text-[11px] font-mono">
+                  <button type="button" data-ext-max="1" onclick="setExtMaxImages(1)" class="spring-btn px-2 py-0.5 rounded-[4px] ui-btn-accent font-semibold">1张</button>
+                  <button type="button" data-ext-max="2" onclick="setExtMaxImages(2)" class="spring-btn px-2 py-0.5 rounded-[4px] text-[var(--text-muted)]">2张</button>
+                  <button type="button" data-ext-max="3" onclick="setExtMaxImages(3)" class="spring-btn px-2 py-0.5 rounded-[4px] text-[var(--text-muted)]">3张</button>
+                  <button type="button" data-ext-max="4" onclick="setExtMaxImages(4)" class="spring-btn px-2 py-0.5 rounded-[4px] text-[var(--text-muted)]">4张</button>
+                </div>
+              </div>
               <label class="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-[7px] ui-well cursor-pointer">
                 <span class="text-[var(--text-secondary)]">外部调用强制 Opus 免费保护</span>
                 <input id="ext-opus-guard" type="checkbox" checked class="accent-[var(--accent-primary)]" />
@@ -1638,9 +1643,11 @@
             </div>
 
             <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 pt-1">
-              <select id="mcp-tool-select" onchange="onMcpToolSelectChange()" class="px-2.5 py-1.5 rounded-[7px] ui-well font-mono text-[12px] sm:w-56 shrink-0" aria-label="选择 MCP 工具">
-                <option value="nai_delegate_art_task">nai_delegate_art_task</option>
-              </select>
+              <input id="mcp-tool-select" type="hidden" value="nai_delegate_art_task" />
+              <button id="mcp-tool-trigger" type="button" onclick="openMcpToolSelectMenu(this)" class="glass-select-trigger font-mono text-[12px] sm:w-56 shrink-0" aria-label="选择 MCP 工具">
+                <span id="mcp-tool-label" class="truncate">nai_delegate_art_task</span>
+                <span class="glass-select-chevron">▾</span>
+              </button>
               <input id="mcp-args-input" type="text" value="{}" onkeydown="if(event.key==='Enter'){event.preventDefault();runCustomMcpTest();}" class="selectable-text flex-1 min-w-0 px-2.5 py-1.5 rounded-[7px] ui-well font-mono text-[12px]" placeholder='JSON 参数，例如 {"brief": "画一张黄昏天台少女", "plan_only": true}' aria-label="MCP 工具 JSON 参数" />
               <button id="mcp-run-custom-btn" type="button" onclick="runCustomMcpTest()" class="spring-btn px-3 py-1.5 rounded-[7px] ui-btn-accent text-[12px] font-medium shrink-0">执行工具</button>
             </div>
@@ -2081,23 +2088,20 @@
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <div class="space-y-1">
           <label class="text-[12.5px] font-medium">X 轴变量类型</label>
-          <select id="xyz-x-type" onchange="applyXyzPreset('x')" class="w-full ui-well rounded-[6px] px-3 py-1 text-[13px]">
-            <option value="scale">CFG / 引导系数</option>
-            <option value="steps">步数 (Steps)</option>
-            <option value="sampler">采样器 (Sampler)</option>
-            <option value="prompt_prepend">画师/前缀词替换</option>
-          </select>
+          <input id="xyz-x-type" type="hidden" value="scale" />
+          <button id="xyz-x-trigger" type="button" onclick="openXyzTypeMenu('x', this)" class="glass-select-trigger text-[12.5px]">
+            <span id="xyz-x-label" class="truncate">CFG / 引导系数</span>
+            <span class="glass-select-chevron">▾</span>
+          </button>
           <input id="xyz-x-values" type="text" value="4.0, 5.5, 7.0" placeholder="英文逗号分隔，如 4.0, 5.5, 7.0" class="w-full ui-well rounded-[6px] px-3 py-1 font-mono ui-body" />
         </div>
         <div class="space-y-1">
           <label class="text-[12.5px] font-medium">Y 轴变量类型</label>
-          <select id="xyz-y-type" onchange="applyXyzPreset('y')" class="w-full ui-well rounded-[6px] px-3 py-1 text-[13px]">
-            <option value="none">单轴对照（仅 X 轴）</option>
-            <option value="sampler">采样器 (Sampler)</option>
-            <option value="scale">CFG / 引导系数</option>
-            <option value="steps">步数 (Steps)</option>
-            <option value="prompt_prepend">画师/前缀词替换</option>
-          </select>
+          <input id="xyz-y-type" type="hidden" value="none" />
+          <button id="xyz-y-trigger" type="button" onclick="openXyzTypeMenu('y', this)" class="glass-select-trigger text-[12.5px]">
+            <span id="xyz-y-label" class="truncate">单轴对照（仅 X 轴）</span>
+            <span class="glass-select-chevron">▾</span>
+          </button>
           <input id="xyz-y-values" type="text" value="" placeholder="单轴留空；多值用逗号分隔" class="w-full ui-well rounded-[6px] px-3 py-1 font-mono ui-body" />
         </div>
       </div>
