@@ -239,48 +239,48 @@
     <!-- 左栏：轻量分栏检视器 (可折叠、可拖拽调宽) -->
     <aside id="left-panel" class="studio-panel min-h-0 flex flex-col overflow-hidden">
 
-      <!-- 1. 顶部精简固定区：模型 + 画幅 -->
-      <div class="px-3.5 pt-3 pb-2.5 space-y-2 border-b border-[var(--border-hairline)] shrink-0">
+      <!-- 1. 顶部精简固定区：模型 + 画幅（压缩纵向占位，把空间让给提示词） -->
+      <div class="px-3 pt-2 pb-2 space-y-1.5 border-b border-[var(--border-hairline)] shrink-0">
         <div class="relative" id="model-select-wrap">
-          <button type="button" onclick="toggleGlassSelect('model-select')" id="model-select-trigger" class="glass-select-trigger">
+          <button type="button" onclick="toggleGlassSelect('model-select')" id="model-select-trigger" class="glass-select-trigger py-1.5">
             <div class="flex items-center gap-2 truncate">
-              <span id="model-select-family-pill" class="px-1.5 py-0.5 rounded-[4px] bg-[var(--accent-tint)] border border-[var(--border-control)] text-[11.5px] font-mono text-[var(--text-primary)]">V5</span>
-              <span id="model-select-label" class="truncate font-semibold">NAI Diffusion V5 Full</span>
+              <span id="model-select-family-pill" class="px-1.5 py-0.5 rounded-[4px] bg-[var(--accent-tint)] border border-[var(--border-control)] text-[11px] font-mono text-[var(--text-primary)]">V5</span>
+              <span id="model-select-label" class="truncate font-semibold text-[12.5px]">NAI Diffusion V5 Full</span>
             </div>
-            <div class="flex items-center gap-2 shrink-0">
-              <span id="model-select-badge" class="text-[11.5px] text-[var(--text-muted)]">32ch VAE</span>
+            <div class="flex items-center gap-1.5 shrink-0">
+              <span id="model-select-badge" class="text-[11px] text-[var(--text-muted)]">32ch VAE</span>
               <span class="glass-select-chevron">▾</span>
             </div>
           </button>
           <div id="model-select-menu" class="glass-select-menu liquid-popover hidden custom-scroll"></div>
         </div>
-
-        <div id="model-opus-tag" class="text-[11.5px] text-[var(--status-success)] font-mono truncate px-0.5" title="Opus 订阅计费说明">Opus 0点数免费</div>
-
+        <div id="model-opus-tag" class="hidden">Opus 0点数免费</div>
         <div class="grid grid-cols-5 gap-1" id="resolution-buttons"></div>
       </div>
 
-      <!-- 2. 左栏子标签切换器：分流减压，柔和浮起胶囊（告别纯黑纯白硬块） -->
-      <div class="px-3.5 py-2 border-b border-[var(--border-hairline)] shrink-0">
-        <div class="ui-segmented rounded-[8px] p-0.5 grid grid-cols-3 gap-0.5 text-[12px]" role="tablist">
-          <button type="button" data-inspector="prompts" onclick="switchInspectorTab('prompts')" class="inspector-tab-btn py-1 rounded-[6px] font-medium seg-pill-active transition-all">提示词</button>
-          <button type="button" data-inspector="sampling" onclick="switchInspectorTab('sampling')" class="inspector-tab-btn py-1 rounded-[6px] font-medium text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-all">采样与种子</button>
-          <button type="button" data-inspector="refs" onclick="switchInspectorTab('refs')" class="inspector-tab-btn py-1 rounded-[6px] font-medium text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-all">角色与参考 <span id="left-refs-badge" class="hidden font-mono text-[11px] opacity-85"></span></button>
+      <!-- 2. 左栏子标签切换器 -->
+      <div class="px-3 py-1.5 border-b border-[var(--border-hairline)] shrink-0">
+        <div class="ui-segmented rounded-[7px] p-0.5 grid grid-cols-3 gap-0.5 text-[12px]" role="tablist">
+          <button type="button" data-inspector="prompts" onclick="switchInspectorTab('prompts')" class="inspector-tab-btn py-1 rounded-[5px] font-medium seg-pill-active transition-all">提示词</button>
+          <button type="button" data-inspector="sampling" onclick="switchInspectorTab('sampling')" class="inspector-tab-btn py-1 rounded-[5px] font-medium text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-all">采样与种子</button>
+          <button type="button" data-inspector="refs" onclick="switchInspectorTab('refs')" class="inspector-tab-btn py-1 rounded-[5px] font-medium text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-all">角色与参考 <span id="left-refs-badge" class="hidden font-mono text-[11px] opacity-85"></span></button>
         </div>
       </div>
 
       <!-- 3. 左栏检视内容区 -->
-      <div class="flex-1 min-h-0 overflow-y-auto custom-scroll p-3.5">
+      <div class="flex-1 min-h-0 overflow-y-auto custom-scroll px-3 py-2.5">
 
-        <!-- 分栏 A：双模式提示词工坊（支持工作台内联一键互切经典 / 四区块） -->
-        <div id="inspector-pane-prompts" class="space-y-3">
+        <!-- 分栏 A：双模式提示词工坊（主界面原位大空间 + 内联中英释义） -->
+        <div id="inspector-pane-prompts" class="space-y-2.5">
 
-          <!-- 内联模式切换头：无需跳去设置页即可一键互切「经典」与「四区块」，并支持展开大视窗 -->
+          <!-- 内联模式切换头 + 内联中文释义开关 -->
           <div class="flex items-center justify-between gap-1.5 pb-1.5 border-b border-[var(--border-hairline)]">
-            <button type="button" onclick="openPromptStudioModal()" class="spring-btn inline-flex items-center gap-1 px-2 py-0.5 rounded-[5px] ui-btn text-[11.5px] font-medium text-[var(--text-primary)] whitespace-nowrap" title="展开大视窗提示词工作台（含中文释义对照与词条管理）">
-              <svg class="ui-ic-sm ui-ic text-[var(--accent-primary)]" aria-hidden="true"><use href="#ic-expand"/></svg>
-              <span>大视窗 · 释义</span>
-            </button>
+            <div class="flex items-center gap-1">
+              <button type="button" id="inline-cn-toggle-btn" onclick="toggleInlineTagTranslation()" class="spring-btn inline-flex items-center gap-1 px-2 py-0.5 rounded-[5px] ui-btn text-[11.5px] font-medium whitespace-nowrap" title="在提示词栏内直接展开英文词条的中文释义胶囊（支持点击 × 移除）">
+                <span>中文释义</span>
+              </button>
+              <button type="button" id="inline-cn-ai-btn" onclick="translateInlinePromptTags(true)" class="hidden spring-btn px-2 py-0.5 rounded-[5px] ui-btn-accent text-[11px] whitespace-nowrap" title="调用大模型补全词典未收录的冷门英文词条">AI 补译</button>
+            </div>
             <div class="ui-segmented rounded-[6px] p-0.5 inline-flex items-center gap-0.5 text-[11.5px] shrink-0">
               <button type="button" id="wb-mode-pill-classic" onclick="setPromptWorkspaceMode('classic', true)" class="px-2 py-0.5 rounded-[4px] font-medium seg-pill-active transition-all">经典正/负</button>
               <button type="button" id="wb-mode-pill-structured" onclick="setPromptWorkspaceMode('structured', true)" class="px-2 py-0.5 rounded-[4px] font-medium text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-all">四区块导演</button>
@@ -344,12 +344,13 @@
                 <div id="tag-suggestions-menu" class="hidden absolute left-0 right-0 top-9 z-50 liquid-popover rounded-[10px] p-1 space-y-1 max-h-60 overflow-y-auto custom-scroll"></div>
               </div>
 
-              <!-- 正向 Prompt 镜像高亮编辑器 (rows=6 更大输入空间) -->
+              <!-- 正向 Prompt 镜像高亮编辑器 (rows=9 宽敞输入空间) -->
               <div class="relative rounded-[8px] ui-well" id="prompt-editor-wrap">
-                <textarea id="prompt-input" rows="6" spellcheck="false" class="custom-scroll prompt-mirror-sync relative z-10 w-full block bg-transparent p-3 focus:outline-none text-[var(--text-primary)] caret-[var(--accent)] resize-y rounded-[8px]">1girl, solo, silver hair, blue eyes, serafuku, sunset, backlighting, wind, detailed eyes, rooftop</textarea>
+                <textarea id="prompt-input" rows="9" spellcheck="false" class="custom-scroll prompt-mirror-sync relative z-10 w-full block bg-transparent p-3 focus:outline-none text-[var(--text-primary)] caret-[var(--accent)] resize-y rounded-[8px]">1girl, solo, silver hair, blue eyes, serafuku, sunset, backlighting, wind, detailed eyes, rooftop</textarea>
                 <div id="prompt-backdrop" aria-hidden="true" class="custom-scroll prompt-mirror-sync absolute inset-0 z-20 p-3 whitespace-pre-wrap break-words pointer-events-none text-transparent"></div>
                 <div id="inline-autocomplete-menu" class="hidden absolute left-2 right-2 top-[calc(100%+4px)] z-50 liquid-popover rounded-[10px] p-1 space-y-1 max-h-52 overflow-y-auto custom-scroll"></div>
               </div>
+              <div id="classic-pos-cn-chips" class="hidden flex flex-wrap gap-1"></div>
 
               <div id="dynamic-prompt-bar" class="hidden flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-[8px] ui-subgroup text-[12px]">
                 <div class="truncate">
@@ -471,7 +472,8 @@
                   <button type="button" onclick="clearStructuredBlock('artist')" class="spring-btn px-1.5 py-0.5 rounded-[5px] ui-btn-ghost text-[11px] text-[var(--text-muted)] hover:text-[var(--status-danger)]">清空</button>
                 </div>
               </div>
-              <textarea id="block-artist-input" rows="2" oninput="syncStructuredToClassic()" spellcheck="false" placeholder="如：0.85::artist:rella::, 0.7::artist:ciloranko::" class="custom-scroll prompt-block-input w-full ui-well rounded-[7px] px-2.5 py-1.5 resize-y focus:outline-none placeholder:text-[var(--placeholder)]"></textarea>
+              <textarea id="block-artist-input" rows="3" oninput="syncStructuredToClassic()" spellcheck="false" placeholder="如：0.85::artist:rella::, 0.7::artist:ciloranko::" class="custom-scroll prompt-block-input w-full ui-well rounded-[7px] px-3 py-2 resize-y focus:outline-none placeholder:text-[var(--placeholder)]"></textarea>
+              <div id="block-artist-cn-chips" class="hidden flex flex-wrap gap-1"></div>
             </div>
 
             <!-- 区块 2：人物相关 -->
@@ -487,7 +489,8 @@
                   <button type="button" onclick="clearStructuredBlock('character')" class="spring-btn px-1.5 py-0.5 rounded-[5px] ui-btn-ghost text-[11px] text-[var(--text-muted)] hover:text-[var(--status-danger)]">清空</button>
                 </div>
               </div>
-              <textarea id="block-character-input" rows="4" oninput="syncStructuredToClassic()" spellcheck="false" placeholder="人数、角色/OC、发色瞳色、表情眼神、动作交互、服饰配饰..." class="custom-scroll prompt-block-input w-full ui-well rounded-[7px] px-2.5 py-1.5 resize-y focus:outline-none placeholder:text-[var(--placeholder)]"></textarea>
+              <textarea id="block-character-input" rows="6" oninput="syncStructuredToClassic()" spellcheck="false" placeholder="人数、角色/OC、发色瞳色、表情眼神、动作交互、服饰配饰..." class="custom-scroll prompt-block-input w-full ui-well rounded-[7px] px-3 py-2 resize-y focus:outline-none placeholder:text-[var(--placeholder)]"></textarea>
+              <div id="block-character-cn-chips" class="hidden flex flex-wrap gap-1"></div>
             </div>
 
             <!-- 区块 3：光影与场景 -->
@@ -502,7 +505,8 @@
                   <button type="button" onclick="clearStructuredBlock('lighting')" class="spring-btn px-1.5 py-0.5 rounded-[5px] ui-btn-ghost text-[11px] text-[var(--text-muted)] hover:text-[var(--status-danger)]">清空</button>
                 </div>
               </div>
-              <textarea id="block-lighting-input" rows="3" oninput="syncStructuredToClassic()" spellcheck="false" placeholder="镜头景别、环境地点、时段天气、光影氛围、美学质量词..." class="custom-scroll prompt-block-input w-full ui-well rounded-[7px] px-2.5 py-1.5 resize-y focus:outline-none placeholder:text-[var(--placeholder)]"></textarea>
+              <textarea id="block-lighting-input" rows="4" oninput="syncStructuredToClassic()" spellcheck="false" placeholder="镜头景别、环境地点、时段天气、光影氛围、美学质量词..." class="custom-scroll prompt-block-input w-full ui-well rounded-[7px] px-3 py-2 resize-y focus:outline-none placeholder:text-[var(--placeholder)]"></textarea>
+              <div id="block-lighting-cn-chips" class="hidden flex flex-wrap gap-1"></div>
             </div>
 
             <!-- 区块 4：负面提示词 -->
@@ -518,41 +522,29 @@
                   <button type="button" onclick="clearStructuredBlock('negative')" class="spring-btn px-1.5 py-0.5 rounded-[5px] ui-btn-ghost text-[11px] text-[var(--text-muted)] hover:text-[var(--status-danger)]">清空</button>
                 </div>
               </div>
-              <textarea id="block-negative-input" rows="2" oninput="syncStructuredToClassic()" spellcheck="false" placeholder="lowres, bad anatomy, bad hands, blurry..." class="custom-scroll prompt-block-input w-full ui-well rounded-[7px] px-2.5 py-1.5 resize-y focus:outline-none placeholder:text-[var(--placeholder)]"></textarea>
+              <textarea id="block-negative-input" rows="3" oninput="syncStructuredToClassic()" spellcheck="false" placeholder="lowres, bad anatomy, bad hands, blurry..." class="custom-scroll prompt-block-input w-full ui-well rounded-[7px] px-3 py-2 resize-y focus:outline-none placeholder:text-[var(--placeholder)]"></textarea>
+              <div id="block-negative-cn-chips" class="hidden flex flex-wrap gap-1"></div>
             </div>
           </div>
 
-          <!-- 底部共享内联开关 -->
-          <div class="rounded-[8px] ui-subgroup px-3 py-2 space-y-2">
-            <div id="v5-effort-bar" class="flex items-center justify-between gap-2 pb-2 border-b border-[var(--border-hairline)]">
-              <div class="inline-flex items-center gap-1">
-                <span class="text-[12.5px] text-[var(--text-primary)] font-medium">V5 算力档位 (Effort)</span>
-                <button type="button" class="ui-info-btn" title="High 为完整 28 步（支持精准参考）；Medium 为 14 步省配额蒸馏档" aria-label="V5算力档位说明">
-                  <svg class="ui-ic-sm ui-ic" aria-hidden="true"><use href="#ic-info"/></svg>
-                </button>
-              </div>
+          <!-- 底部紧凑内联开关条（大幅压缩纵向占用） -->
+          <div class="rounded-[8px] ui-subgroup px-2.5 py-1.5 space-y-1.5">
+            <div id="v5-effort-bar" class="flex items-center justify-between gap-2 pb-1.5 border-b border-[var(--border-hairline)]">
+              <span class="text-[12px] text-[var(--text-secondary)] font-medium">V5 算力档位</span>
               <div class="inline-flex items-center p-0.5 rounded-[6px] bg-[var(--segmented-bg)] border border-[var(--border-hairline)] text-[11px] font-mono">
                 <button type="button" id="effort-btn-high" onclick="selectModel('nai-diffusion-5-full')" class="spring-btn px-2 py-0.5 rounded-[4px] transition-colors">High</button>
                 <button type="button" id="effort-btn-medium" onclick="selectModel('nai-diffusion-5-full-medium')" class="spring-btn px-2 py-0.5 rounded-[4px] transition-colors">Medium</button>
               </div>
             </div>
-            <div id="v5-alpha-bar" class="flex items-center justify-between gap-2">
-              <div class="inline-flex items-center gap-1">
-                <span class="text-[12.5px] text-[var(--text-primary)] font-medium">透明底 (Alpha)</span>
-                <button type="button" class="ui-info-btn" title="V5 原生透明通道输出" aria-label="透明底说明">
-                  <svg class="ui-ic-sm ui-ic" aria-hidden="true"><use href="#ic-info"/></svg>
-                </button>
+            <div class="flex items-center justify-between gap-3">
+              <div id="v5-alpha-bar" class="flex items-center gap-2">
+                <span class="text-[12px] text-[var(--text-secondary)]">透明底</span>
+                <div id="alpha-switch" role="switch" tabindex="0" aria-checked="false" onclick="toggleAlphaTransparency()" class="glass-switch"></div>
               </div>
-              <div id="alpha-switch" role="switch" tabindex="0" aria-checked="false" onclick="toggleAlphaTransparency()" class="glass-switch"></div>
-            </div>
-            <div class="flex items-center justify-between gap-2 pt-2 border-t border-[var(--border-hairline)]">
-              <div class="inline-flex items-center gap-1">
-                <span class="text-[12.5px] text-[var(--text-secondary)]">自动美学增强</span>
-                <button type="button" class="ui-info-btn" title="自动附加官方质量与光影增强词" aria-label="自动美学增强说明">
-                  <svg class="ui-ic-sm ui-ic" aria-hidden="true"><use href="#ic-info"/></svg>
-                </button>
+              <div class="flex items-center gap-2">
+                <span class="text-[12px] text-[var(--text-secondary)]">自动美学增强</span>
+                <div id="quality-switch" role="switch" tabindex="0" aria-checked="true" onclick="toggleAutoQuality()" class="glass-switch on"></div>
               </div>
-              <div id="quality-switch" role="switch" tabindex="0" aria-checked="true" onclick="toggleAutoQuality()" class="glass-switch on"></div>
             </div>
           </div>
         </div>
@@ -2507,72 +2499,6 @@
       <div class="px-5 py-3.5 border-t border-[var(--border-hairline)] flex items-center justify-between gap-3 shrink-0">
         <button type="button" onclick="skipApiOnboarding()" class="spring-btn px-3 py-1.5 rounded-[6px] ui-btn text-[12px] text-[var(--text-muted)]">稍后配置（不再自动弹出）</button>
         <button type="button" id="onboard-save-btn" onclick="saveApiOnboarding()" class="liquid-cta spring-btn px-5 py-1.5 rounded-[6px] text-[12.5px] font-semibold">保存并开始创作</button>
-      </div>
-    </div>
-  </div>
-
-  <!-- ================= 大视窗提示词工作台（四区块宽屏编辑 + 中英实时释义对照） ================= -->
-  <div id="prompt-studio-modal" class="fixed inset-0 hidden bg-black/70 backdrop-blur-md flex items-center justify-center p-4" onclick="if (event.target === this) closePromptStudioModal()">
-    <div class="studio-panel w-full rounded-[14px] border border-[var(--border-hairline)] shadow-2xl flex flex-col overflow-hidden">
-      <div class="px-5 py-3.5 border-b border-[var(--border-hairline)] flex items-center justify-between gap-3 shrink-0">
-        <div class="flex items-center gap-2 min-w-0">
-          <svg class="ui-ic text-[var(--accent-primary)] shrink-0" aria-hidden="true"><use href="#ic-expand"/></svg>
-          <span class="text-[14.5px] font-semibold text-[var(--text-primary)] truncate">大视窗提示词工作台 · 中英释义对照</span>
-          <span id="ps-total-count" class="px-2 py-0.5 rounded-[5px] ui-badge font-mono text-[11px] text-[var(--text-muted)] shrink-0">0 tags</span>
-        </div>
-        <div class="flex items-center gap-2 shrink-0">
-          <button type="button" id="ps-ai-translate-btn" onclick="translatePromptStudioTags(true)" class="spring-btn inline-flex items-center gap-1 px-2.5 py-1 rounded-[6px] ui-btn text-[12px]" title="使用当前 LLM 批量翻译词典未覆盖的冷门英文词条">
-            <svg class="ui-ic-sm ui-ic text-[var(--accent-primary)]" aria-hidden="true"><use href="#ic-agent"/></svg>
-            <span>AI 补全中文释义</span>
-          </button>
-          <button type="button" onclick="savePromptStudioModal()" class="liquid-cta spring-btn px-4 py-1 rounded-[6px] text-[12px] font-semibold">保存并同步</button>
-          <button type="button" onclick="closePromptStudioModal()" class="agent-icon-btn" title="关闭 (Esc)">
-            <svg class="ui-ic-sm ui-ic" aria-hidden="true"><use href="#ic-close"/></svg>
-          </button>
-        </div>
-      </div>
-
-      <div class="flex-1 min-h-0 flex flex-col lg:flex-row overflow-hidden">
-        <!-- 左：宽敞四区块文本编辑区（全部支持自动补全） -->
-        <div class="flex-1 min-w-0 overflow-y-auto custom-scroll p-4 space-y-3 border-b lg:border-b-0 lg:border-r border-[var(--border-hairline)]">
-          <div class="space-y-1">
-            <div class="flex items-center justify-between text-[12px]">
-              <span class="font-semibold text-[var(--text-primary)]">01 · 画师串 (Artist / Style)</span>
-              <span class="text-[11px] text-[var(--text-muted)]">支持输入中/英文自动补全</span>
-            </div>
-            <textarea id="ps-artist-input" rows="3" oninput="schedulePromptStudioSync()" spellcheck="false" placeholder="0.85::artist:rella::, watercolor (medium)..." class="custom-scroll w-full ui-well rounded-[8px] p-2.5 font-mono text-[12.5px] leading-relaxed resize-y focus:outline-none"></textarea>
-          </div>
-          <div class="space-y-1">
-            <div class="flex items-center justify-between text-[12px]">
-              <span class="font-semibold text-[var(--text-primary)]">02 · 主体与角色 (Character / Outfit)</span>
-              <span class="text-[11px] text-[var(--text-muted)]">人数、外貌、表情、动作、服饰</span>
-            </div>
-            <textarea id="ps-character-input" rows="6" oninput="schedulePromptStudioSync()" spellcheck="false" placeholder="1girl, solo, white hair, golden eyes, slit pupils..." class="custom-scroll w-full ui-well rounded-[8px] p-2.5 font-mono text-[12.5px] leading-relaxed resize-y focus:outline-none"></textarea>
-          </div>
-          <div class="space-y-1">
-            <div class="flex items-center justify-between text-[12px]">
-              <span class="font-semibold text-[var(--text-primary)]">03 · 光影与场景 (Lighting / Composition)</span>
-              <span class="text-[11px] text-[var(--text-muted)]">景别、地点、天气、光影、质感</span>
-            </div>
-            <textarea id="ps-lighting-input" rows="4" oninput="schedulePromptStudioSync()" spellcheck="false" placeholder="cowboy shot, sunset, backlighting, depth of field..." class="custom-scroll w-full ui-well rounded-[8px] p-2.5 font-mono text-[12.5px] leading-relaxed resize-y focus:outline-none"></textarea>
-          </div>
-          <div class="space-y-1">
-            <div class="flex items-center justify-between text-[12px]">
-              <span class="font-semibold text-[var(--text-primary)]">04 · 负面规避 (Negative / UC)</span>
-              <span class="text-[11px] text-[var(--text-muted)]">排除不需要的元素与画质瑕疵</span>
-            </div>
-            <textarea id="ps-negative-input" rows="3" oninput="schedulePromptStudioSync()" spellcheck="false" placeholder="lowres, bad anatomy, bad hands, blurry..." class="custom-scroll w-full ui-well rounded-[8px] p-2.5 font-mono text-[12.5px] leading-relaxed resize-y focus:outline-none"></textarea>
-          </div>
-        </div>
-
-        <!-- 右：可视化中英双语词条胶囊面板 -->
-        <div id="ps-chips-pane" class="custom-scroll overflow-y-auto p-4 space-y-3 bg-[var(--surface-subgroup)]">
-          <div class="flex items-center justify-between gap-2 pb-1.5 border-b border-[var(--border-hairline)]">
-            <span class="text-[12.5px] font-semibold text-[var(--text-primary)]">可视化中英词条</span>
-            <span id="ps-unknown-hint" class="text-[11px] text-[var(--text-muted)]">点击 × 可快速移除</span>
-          </div>
-          <div id="ps-chips-list" class="space-y-3 text-[12px]"></div>
-        </div>
       </div>
     </div>
   </div>

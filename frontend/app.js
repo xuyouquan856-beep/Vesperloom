@@ -492,8 +492,8 @@ function toggleRightPanel(force) {
 function initWorkspacePanels() {
   const saved = loadWorkspaceLayout();
   const rootStyle = document.documentElement.style;
-  if (saved.leftWidth) rootStyle.setProperty("--left-panel-w", `${Math.max(320, Math.min(520, Number(saved.leftWidth)))}px`);
-  if (saved.rightWidth) rootStyle.setProperty("--right-panel-w", `${Math.max(210, Math.min(360, Number(saved.rightWidth)))}px`);
+  if (saved.leftWidth) rootStyle.setProperty("--left-panel-w", `${Math.max(340, Math.min(640, Number(saved.leftWidth)))}px`);
+  if (saved.rightWidth) rootStyle.setProperty("--right-panel-w", `${Math.max(196, Math.min(360, Number(saved.rightWidth)))}px`);
   if (saved.leftCollapsed) toggleLeftPanel(false);
   if (saved.rightCollapsed) toggleRightPanel(false);
 
@@ -511,8 +511,8 @@ function initWorkspacePanels() {
       const onMove = mv => {
         const dx = mv.clientX - startX;
         const raw = side === "left" ? startW + dx : startW - dx;
-        const minW = side === "left" ? 320 : 210;
-        const maxW = side === "left" ? 520 : 360;
+        const minW = side === "left" ? 340 : 196;
+        const maxW = side === "left" ? 640 : 360;
         const nextW = Math.round(Math.max(minW, Math.min(maxW, raw)));
         rootStyle.setProperty(side === "left" ? "--left-panel-w" : "--right-panel-w", `${nextW}px`);
       };
@@ -6991,14 +6991,13 @@ function setupInlineAutocomplete() {
     "block-character-input",
     "block-lighting-input",
     "block-negative-input",
-    "ps-artist-input",
-    "ps-character-input",
-    "ps-lighting-input",
-    "ps-negative-input",
   ].forEach(id => {
     const el = document.getElementById(id);
     if (!el) return;
-    el.addEventListener("input", () => handleInput(el));
+    el.addEventListener("input", () => {
+      handleInput(el);
+      if (_inlineCnVisible) scheduleInlineCnRefresh();
+    });
     el.addEventListener("keydown", e => handleKeyDown(el, e));
     el.addEventListener("blur", () => setTimeout(() => {
       if (document.activeElement !== el) hideInlineAutocompleteMenu();
@@ -7064,137 +7063,101 @@ function acceptInlineSuggestion(idx) {
     runPromptLinter("uc");
   } else if (el.id.startsWith("block-")) {
     syncStructuredToClassic();
-  } else if (el.id.startsWith("ps-")) {
-    schedulePromptStudioSync();
+    if (_inlineCnVisible) scheduleInlineCnRefresh();
   } else if (el.classList.contains("char-prompt-ta")) {
     el.dispatchEvent(new Event("input"));
   }
 }
 
-// ================= Large Prompt Studio Modal & Bilingual Tag Translator =================
-let _psSyncTimer = null;
+// ================= In-Place Inline Bilingual Tag Chips (Main Left Panel, Zero Modals) =================
+let _inlineCnVisible = false;
+let _inlineCnTimer = null;
 const _tagCnCache = {};
 
-function openPromptStudioModal() {
-  if (state.promptWorkspaceMode === "classic" && typeof syncClassicToStructured === "function") {
-    syncClassicToStructured();
+const _INLINE_CN_PAIRS = [
+  { inputId: "prompt-input", chipsId: "classic-pos-cn-chips", mode: "classic" },
+  { inputId: "block-artist-input", chipsId: "block-artist-cn-chips", mode: "structured" },
+  { inputId: "block-character-input", chipsId: "block-character-cn-chips", mode: "structured" },
+  { inputId: "block-lighting-input", chipsId: "block-lighting-cn-chips", mode: "structured" },
+  { inputId: "block-negative-input", chipsId: "block-negative-cn-chips", mode: "structured" },
+];
+
+function toggleInlineTagTranslation(force) {
+  _inlineCnVisible = typeof force === "boolean" ? force : !_inlineCnVisible;
+  const btn = document.getElementById("inline-cn-toggle-btn");
+  const aiBtn = document.getElementById("inline-cn-ai-btn");
+  if (btn) btn.classList.toggle("ui-btn-accent", _inlineCnVisible);
+  if (aiBtn) aiBtn.classList.toggle("hidden", !_inlineCnVisible);
+  _INLINE_CN_PAIRS.forEach(p => {
+    document.getElementById(p.chipsId)?.classList.toggle("hidden", !_inlineCnVisible);
+  });
+  if (_inlineCnVisible) {
+    renderInlinePromptCnChips();
+    translateInlinePromptTags(false);
   }
-  const map = [
-    ["ps-artist-input", "block-artist-input"],
-    ["ps-character-input", "block-character-input"],
-    ["ps-lighting-input", "block-lighting-input"],
-    ["ps-negative-input", "block-negative-input"],
-  ];
-  map.forEach(([dst, src]) => {
-    const dEl = document.getElementById(dst);
-    const sEl = document.getElementById(src);
-    if (dEl && sEl) dEl.value = sEl.value || "";
-  });
-  document.getElementById("prompt-studio-modal")?.classList.remove("hidden");
-  renderPromptStudioChips();
-  translatePromptStudioTags(false);
 }
 
-function closePromptStudioModal() {
-  hideInlineAutocompleteMenu();
-  document.getElementById("prompt-studio-modal")?.classList.add("hidden");
+function scheduleInlineCnRefresh() {
+  renderInlinePromptCnChips();
+  clearTimeout(_inlineCnTimer);
+  _inlineCnTimer = setTimeout(() => translateInlinePromptTags(false), 320);
 }
 
-function savePromptStudioModal() {
-  const map = [
-    ["block-artist-input", "ps-artist-input"],
-    ["block-character-input", "ps-character-input"],
-    ["block-lighting-input", "ps-lighting-input"],
-    ["block-negative-input", "ps-negative-input"],
-  ];
-  map.forEach(([dst, src]) => {
-    const dEl = document.getElementById(dst);
-    const sEl = document.getElementById(src);
-    if (dEl && sEl) dEl.value = sEl.value || "";
-  });
-  if (typeof syncStructuredToClassic === "function") syncStructuredToClassic();
-  closePromptStudioModal();
-  showToast("已将大视窗提示词同步到工作台");
-}
-
-function _getPromptStudioBlocks() {
-  return [
-    { key: "artist", title: "01 · 画师串", id: "ps-artist-input" },
-    { key: "character", title: "02 · 主体与角色", id: "ps-character-input" },
-    { key: "lighting", title: "03 · 光影与场景", id: "ps-lighting-input" },
-    { key: "negative", title: "04 · 负面规避 (UC)", id: "ps-negative-input" },
-  ];
-}
-
-function schedulePromptStudioSync() {
-  renderPromptStudioChips();
-  clearTimeout(_psSyncTimer);
-  _psSyncTimer = setTimeout(() => translatePromptStudioTags(false), 320);
-}
-
-function removePromptStudioTag(inputId, tagIdx) {
+function removeInlinePromptTag(inputId, tagIdx) {
   const el = document.getElementById(inputId);
   if (!el) return;
   const segs = el.value.split(",").map(s => s.trim()).filter(Boolean);
   if (tagIdx < 0 || tagIdx >= segs.length) return;
   segs.splice(tagIdx, 1);
   el.value = segs.join(", ");
-  renderPromptStudioChips();
-}
-
-function renderPromptStudioChips() {
-  const listEl = document.getElementById("ps-chips-list");
-  const totalEl = document.getElementById("ps-total-count");
-  if (!listEl) return;
-  let totalCount = 0;
-  let unknownCount = 0;
-  const html = _getPromptStudioBlocks()
-    .map(b => {
-      const val = document.getElementById(b.id)?.value || "";
-      const segs = val.split(",").map(s => s.trim()).filter(Boolean);
-      totalCount += segs.length;
-      if (!segs.length) return "";
-      const chips = segs
-        .map((seg, i) => {
-          const cn = _tagCnCache[seg] || "";
-          if (!cn) unknownCount += 1;
-          return `<span class="ps-tag-chip">
-            <span class="font-mono text-[var(--text-primary)] truncate">${escapeHtml(seg)}</span>
-            ${cn ? `<span class="ps-cn shrink-0">${escapeHtml(cn)}</span>` : ""}
-            <button type="button" onclick="removePromptStudioTag('${b.id}', ${i})" class="ps-rm" title="移除该词条">×</button>
-          </span>`;
-        })
-        .join("");
-      return `<div class="space-y-1.5">
-        <div class="text-[11.5px] font-semibold text-[var(--text-secondary)]">${b.title} <span class="font-mono opacity-65">(${segs.length})</span></div>
-        <div class="flex flex-wrap gap-1.5">${chips}</div>
-      </div>`;
-    })
-    .filter(Boolean)
-    .join("");
-
-  listEl.innerHTML = html || `<div class="text-[12px] text-[var(--text-muted)]">左侧输入提示词后，这里会自动拆解并展示中文释义</div>`;
-  if (totalEl) totalEl.textContent = `${totalCount} tags`;
-  const hintEl = document.getElementById("ps-unknown-hint");
-  if (hintEl) {
-    hintEl.textContent = unknownCount > 0 ? `${unknownCount} 个生词可点上方「AI 补全中文释义」` : "全部词条已有中文释义 ✓";
+  if (inputId === "prompt-input") {
+    syncPromptImmediateVisuals("pos");
+    runPromptLinter("pos");
+  } else if (inputId.startsWith("block-")) {
+    syncStructuredToClassic();
   }
+  renderInlinePromptCnChips();
 }
 
-async function translatePromptStudioTags(useLlm = false) {
+function renderInlinePromptCnChips() {
+  if (!_inlineCnVisible) return;
+  _INLINE_CN_PAIRS.forEach(p => {
+    const wrap = document.getElementById(p.chipsId);
+    const inp = document.getElementById(p.inputId);
+    if (!wrap || !inp) return;
+    const segs = inp.value.split(",").map(s => s.trim()).filter(Boolean);
+    if (!segs.length) {
+      wrap.innerHTML = "";
+      return;
+    }
+    wrap.innerHTML = segs
+      .map((seg, i) => {
+        const cn = _tagCnCache[seg] || "";
+        return `<span class="ps-tag-chip">
+          <span class="font-mono text-[var(--text-primary)] truncate">${escapeHtml(seg)}</span>
+          ${cn ? `<span class="ps-cn shrink-0">${escapeHtml(cn)}</span>` : ""}
+          <button type="button" onclick="removeInlinePromptTag('${p.inputId}', ${i})" class="ps-rm" title="移除该词条">×</button>
+        </span>`;
+      })
+      .join("");
+  });
+}
+
+async function translateInlinePromptTags(useLlm = false) {
   const allSegs = [];
-  _getPromptStudioBlocks().forEach(b => {
-    const val = document.getElementById(b.id)?.value || "";
+  const activeMode = state.promptWorkspaceMode === "structured" ? "structured" : "classic";
+  _INLINE_CN_PAIRS.filter(p => p.mode === activeMode).forEach(p => {
+    const val = document.getElementById(p.inputId)?.value || "";
     val.split(",").map(s => s.trim()).filter(Boolean).forEach(s => {
       if (useLlm || !_tagCnCache[s]) allSegs.push(s);
     });
   });
   if (!allSegs.length) {
-    renderPromptStudioChips();
+    renderInlinePromptCnChips();
     return;
   }
-  const btn = document.getElementById("ps-ai-translate-btn");
-  if (useLlm && btn) { btn.disabled = true; btn.textContent = "AI 翻译中..."; }
+  const aiBtn = document.getElementById("inline-cn-ai-btn");
+  if (useLlm && aiBtn) { aiBtn.disabled = true; aiBtn.textContent = "翻译中..."; }
   try {
     const res = await fetch("/api/tags/translate", {
       method: "POST",
@@ -7204,18 +7167,15 @@ async function translatePromptStudioTags(useLlm = false) {
     if (res.ok) {
       const data = await res.json();
       Object.assign(_tagCnCache, data.translations || {});
-      renderPromptStudioChips();
+      renderInlinePromptCnChips();
       if (useLlm) {
-        showToast(data.llm_translated ? `AI 已补全 ${data.llm_translated} 个词条的中文释义` : "所有词条已翻译完成");
+        showToast(data.llm_translated ? `已补全 ${data.llm_translated} 个词条中文释义` : "所有词条已有中文释义");
       }
     }
   } catch (e) {
     if (useLlm) showToast("翻译失败：" + e.message);
   } finally {
-    if (useLlm && btn) {
-      btn.disabled = false;
-      btn.innerHTML = '<svg class="ui-ic-sm ui-ic text-[var(--accent-primary)]" aria-hidden="true"><use href="#ic-agent"/></svg><span>AI 补全中文释义</span>';
-    }
+    if (useLlm && aiBtn) { aiBtn.disabled = false; aiBtn.textContent = "AI 补译"; }
   }
 }
 
