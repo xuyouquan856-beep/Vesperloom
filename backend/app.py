@@ -1,6 +1,7 @@
 import base64
 import hmac
 import json
+import re
 import secrets
 import sys
 import uuid
@@ -231,6 +232,8 @@ async def api_update_config(body: Dict[str, Any]) -> Dict[str, Any]:
         "splash_custom_image",
         "splash_enabled",
         "onboarding_completed",
+        "agent_local_fs_enabled",
+        "agent_local_shell_enabled",
     ):
         if k in body and body[k] is not None:
             if k in ("api_token", "llm_api_key", "external_agent_token") and "..." in str(body[k]):
@@ -570,6 +573,234 @@ async def api_tags_suggest(
 ) -> Dict[str, Any]:
     items = await suggest_tags_hybrid(q, model)
     return {"query": q, "model": model, "tags": items}
+
+
+_TAG_TRANSLATION_CACHE: Dict[str, str] = {}
+_COMMON_TAG_CN_EXTRA: Dict[str, str] = {
+    "1girl": "1名少女",
+    "1boy": "1名少年",
+    "2girls": "2名少女",
+    "solo": "单人",
+    "masterpiece": "杰作画质",
+    "best quality": "最佳画质",
+    "very aesthetic": "极具美感",
+    "absurdres": "超高分辨率",
+    "highres": "高分辨率",
+    "no text": "无文字",
+    "white hair": "白发",
+    "silver hair": "银发",
+    "black hair": "黑发",
+    "blonde hair": "金发",
+    "blue hair": "蓝发",
+    "pink hair": "粉发",
+    "red hair": "红发",
+    "long hair": "长发",
+    "very long hair": "超长发",
+    "short hair": "短发",
+    "wavy hair": "波浪卷发",
+    "curly hair": "卷发",
+    "twintails": "双马尾",
+    "ponytail": "马尾",
+    "braid": "麻花辫",
+    "bangs": "刘海",
+    "blunt bangs": "齐刘海",
+    "ahoge": "呆毛",
+    "floating hair": "飘逸长发",
+    "blue eyes": "蓝瞳",
+    "red eyes": "红瞳",
+    "golden eyes": "金瞳",
+    "yellow eyes": "黄瞳",
+    "green eyes": "绿瞳",
+    "purple eyes": "紫瞳",
+    "heterochromia": "异色瞳",
+    "slit pupils": "猫科竖瞳",
+    "detailed eyes": "精致眼眸",
+    "sharp eyes": "锐利眼神",
+    "sparkling eyes": "闪耀星眸",
+    "looking at viewer": "直视镜头",
+    "looking away": "移开视线",
+    "looking back": "回眸",
+    "smile": "微笑",
+    "slight smile": "浅笑",
+    "light smile": "轻笑",
+    "serious": "严肃神情",
+    "expressionless": "无表情/冷淡",
+    "blush": "脸红",
+    "parted lips": "微张嘴唇",
+    "closed mouth": "闭嘴",
+    "open mouth": "张嘴",
+    "upper body": "半身像",
+    "cowboy shot": "七分身(膝上)",
+    "full body": "全身像",
+    "portrait": "肖像特写",
+    "close-up": "近景特写",
+    "simple background": "简洁背景",
+    "white background": "纯白背景",
+    "transparent background": "透明背景",
+    "backlighting": "逆光",
+    "rim lighting": "轮廓光",
+    "cinematic lighting": "电影级光影",
+    "dramatic shadows": "戏剧阴影",
+    "depth of field": "景深虚化",
+    "bokeh": "散景光斑",
+    "lens flare": "镜头光晕",
+    "sunset": "日落黄昏",
+    "night": "夜晚",
+    "starry sky": "星空",
+    "moonlight": "月光",
+    "rain": "雨景",
+    "wind": "微风",
+    "hairband": "发箍",
+    "hair ornament": "发饰",
+    "ribbon": "丝带/蝴蝶结",
+    "crown": "皇冠/王冠",
+    "detached sleeves": "分离袖",
+    "puffy sleeves": "泡泡袖",
+    "puffy short sleeves": "短泡泡袖",
+    "white blouse": "白色衬衫",
+    "sailor collar": "水手领",
+    "serafuku": "水手服",
+    "school uniform": "校服",
+    "dress": "连衣裙",
+    "skirt": "短裙",
+    "pleated skirt": "百褶裙",
+    "shorts": "短裤",
+    "thighhighs": "过膝袜",
+    "black thighhighs": "黑色过膝袜",
+    "leg ribbon": "腿部丝带",
+    "thigh strap": "大腿绑带",
+    "boots": "靴子",
+    "gloves": "手套",
+    "cape": "披风",
+    "scarf": "围巾",
+    "wings": "翅膀",
+    "halo": "光环",
+    "watercolor (medium)": "水彩媒介",
+    "impasto": "厚涂油画",
+    "flat color": "平涂",
+    "monochrome": "单色/黑白",
+    "lowres": "低分辨率",
+    "bad anatomy": "人体结构错误",
+    "bad hands": "手部崩坏",
+    "missing fingers": "缺手指",
+    "extra digit": "多手指",
+    "blurry": "模糊",
+    "watermark": "水印",
+    "signature": "签名",
+    "worst quality": "最差画质",
+    "bad quality": "低劣画质",
+    "jpeg artifacts": "JPEG压缩噪点",
+    "multiple views": "多视图分镜",
+    "comic": "漫画分格",
+}
+
+
+def _strip_tag_weight(raw: str) -> str:
+    s = str(raw or "").strip()
+    s = re.sub(r"^-?\d+(?:\.\d+)?::", "", s)
+    s = re.sub(r"::$", "", s)
+    s = s.strip("{}[] ").strip()
+    return s
+
+
+@app.post("/api/tags/translate")
+async def api_tags_translate(body: Dict[str, Any]) -> Dict[str, Any]:
+    from .prompt_engine import BUILTIN_TAGS
+    from .prompt_agent import _clean_base_url, _get_llm_client, post_chat_with_max_tokens_fallback
+
+    raw_tags = body.get("tags") if isinstance(body.get("tags"), list) else []
+    use_llm = bool(body.get("use_llm", False))
+
+    # Build fast lookup from BUILTIN_TAGS + extra dictionary
+    builtin_map: Dict[str, str] = {}
+    for entry in BUILTIN_TAGS:
+        k = str(entry.get("tag") or "").strip().lower()
+        if k and entry.get("cn"):
+            builtin_map[k] = str(entry["cn"])
+    builtin_map.update(_COMMON_TAG_CN_EXTRA)
+
+    result: Dict[str, str] = {}
+    unknown: List[str] = []
+
+    for t in raw_tags[:120]:
+        orig = str(t or "").strip()
+        if not orig:
+            continue
+        core = _strip_tag_weight(orig)
+        key = core.lower().replace("_", " ").strip()
+        if key.startswith("artist:"):
+            aname = core[7:].strip()
+            result[orig] = f"画师：{aname}"
+            continue
+        if core.startswith("__") and core.endswith("__"):
+            result[orig] = f"通配符词库：{core.strip('_')}"
+            continue
+        hit = builtin_map.get(key) or builtin_map.get(core.lower()) or _TAG_TRANSLATION_CACHE.get(key)
+        if hit:
+            result[orig] = hit
+        else:
+            unknown.append(orig)
+
+    llm_translated = 0
+    if use_llm and unknown:
+        cfg = load_config()
+        url = _clean_base_url(cfg.get("llm_base_url") or "")
+        api_key = str(cfg.get("llm_api_key") or "").strip()
+        llm_model = str(cfg.get("llm_model") or "qwen4-max").strip()
+        if url and api_key:
+            uniq_cores = []
+            core_to_origs: Dict[str, List[str]] = {}
+            for orig in unknown[:60]:
+                c = _strip_tag_weight(orig)
+                ck = c.lower().replace("_", " ").strip()
+                if ck not in core_to_origs:
+                    core_to_origs[ck] = []
+                    uniq_cores.append(c)
+                core_to_origs[ck].append(orig)
+            try:
+                client = _get_llm_client()
+                prompt_msg = (
+                    "你是 NovelAI / Danbooru 标签中文释义助手。请把以下英文画图标签逐条翻译成极简中文（每条 2~8 字），"
+                    "严格只返回一个 JSON 对象 {\"原英文标签\": \"中文释义\"}，不要 markdown 代码块或额外解释。\n"
+                    + json.dumps(uniq_cores, ensure_ascii=False)
+                )
+                r, _ = await post_chat_with_max_tokens_fallback(
+                    client,
+                    f"{url}/chat/completions",
+                    {"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
+                    {
+                        "model": llm_model,
+                        "messages": [{"role": "user", "content": prompt_msg}],
+                        "temperature": 0.1,
+                        "max_tokens": 1200,
+                    },
+                    timeout=25.0,
+                )
+                if r.status_code == 200:
+                    txt = str(((r.json().get("choices") or [{}])[0].get("message") or {}).get("content") or "").strip()
+                    txt = re.sub(r"^```(?:json)?\s*|\s*```$", "", txt, flags=re.I)
+                    m = re.search(r"\{[\s\S]*\}", txt)
+                    if m:
+                        parsed = json.loads(m.group(0))
+                        if isinstance(parsed, dict):
+                            for k_raw, v_cn in parsed.items():
+                                ck = _strip_tag_weight(str(k_raw)).lower().replace("_", " ").strip()
+                                cn = str(v_cn or "").strip()
+                                if ck and cn:
+                                    _TAG_TRANSLATION_CACHE[ck] = cn
+                                    for orig in core_to_origs.get(ck, []):
+                                        result[orig] = cn
+                                        llm_translated += 1
+            except Exception:
+                pass
+
+    remaining_unknown = [u for u in unknown if u not in result]
+    return {
+        "ok": True,
+        "translations": result,
+        "unknown_count": len(remaining_unknown),
+        "llm_translated": llm_translated,
+    }
 
 
 @app.post("/api/estimate-cost")

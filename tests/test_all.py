@@ -706,7 +706,7 @@ def test_agent_v2_skills_and_library_curation_tools(tmp_path, monkeypatch):
         "save_oc_character",
         "run_xyz_matrix",
     }.issubset(tool_names)
-    assert len(STUDIO_AGENT_TOOLS) == 26
+    assert len(STUDIO_AGENT_TOOLS) == 32
 
     skills = sk_mod.list_skills()
     names = {s["name"] for s in skills}
@@ -1297,7 +1297,7 @@ def test_studio_agent_v3_memory_modes_mentions_proposals_and_compact(tmp_path, m
     # 2. Ask vs Agent tool gating
     ask_names = {t["function"]["name"] for t in sa_mod.get_tools_for_mode("ask")}
     agent_names = {t["function"]["name"] for t in sa_mod.get_tools_for_mode("agent")}
-    assert len(agent_names) == 26
+    assert len(agent_names) == 32
     assert ask_names.isdisjoint(sa_mod.MUTATING_AGENT_TOOLS)
     assert "lookup_danbooru_character" in ask_names
     assert "present_creative_proposals" in ask_names
@@ -1774,6 +1774,47 @@ def test_desktop_electron_assets_and_splash_api():
     data = r.json()
     assert data["mode"] in ("default", "custom", "favorites")
     assert "image_url" in data and "enabled" in data
+
+
+def test_tag_translation_skills_v7_and_agent_local_tools(monkeypatch):
+    """Verify /api/tags/translate, v7 Precise Ref & Fanart skills, and Agent local-env tool guards."""
+    import asyncio
+    import json
+    from fastapi.testclient import TestClient
+    from backend.app import app
+    from backend.skills_manager import CURRENT_SKILL_VERSION, ensure_builtin_skills, get_skill
+    import backend.studio_agent as sa
+
+    assert CURRENT_SKILL_VERSION >= 7
+    ensure_builtin_skills()
+    sk_pr = get_skill("precise-reference-mastery")
+    sk_fa = get_skill("character-fanart-research")
+    assert sk_pr and "outfit" in sk_pr["content"].lower()
+    assert sk_fa and "异格" in sk_fa["content"]
+
+    client = TestClient(app)
+    r = client.post(
+        "/api/tags/translate",
+        json={"tags": ["1girl", "slit pupils", "0.85::artist:rella::", "__outfit__"], "use_llm": False},
+    )
+    assert r.status_code == 200
+    tr = r.json()["translations"]
+    assert tr["1girl"] == "1名少女"
+    assert tr["slit pupils"] == "猫科竖瞳"
+    assert "rella" in tr["0.85::artist:rella::"]
+    assert "outfit" in tr["__outfit__"]
+
+    # Local shell tool must be blocked when agent_local_shell_enabled is False
+    monkeypatch.setattr(sa, "load_config", lambda: {"agent_local_fs_enabled": True, "agent_local_shell_enabled": False})
+    out_json, _, _ = asyncio.run(
+        sa._execute_studio_tool_async("run_local_command", {"command": "echo hi"}, {}, {}, None, "", {}, "")
+    )
+    assert json.loads(out_json)["ok"] is False
+
+    # Local directory listing works when agent_local_fs_enabled is True
+    out_dir, _, _ = sa._execute_studio_tool("list_local_directory", {"dir_path": str(sa.BASE_DIR), "limit": 5}, {}, {})
+    parsed_dir = json.loads(out_dir)
+    assert parsed_dir["ok"] is True and parsed_dir["count"] > 0
 
 
 

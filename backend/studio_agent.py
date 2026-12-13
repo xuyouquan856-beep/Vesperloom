@@ -10,7 +10,7 @@ from typing import Any, AsyncIterator, Dict, List, Optional, Tuple
 import httpx
 from PIL import Image
 
-from .config import ARTISTS_DIR, DATA_DIR, OUTPUTS_DIR, load_config
+from .config import ARTISTS_DIR, BASE_DIR, DATA_DIR, OUTPUTS_DIR, load_config
 from .database import (
     add_mix_preset,
     append_agent_message,
@@ -586,6 +586,86 @@ STUDIO_AGENT_TOOLS: List[Dict[str, Any]] = [
             },
         },
     },
+    {
+        "type": "function",
+        "function": {
+            "name": "get_novelai_account",
+            "description": "Query the currently configured NovelAI account status: subscription tier (Opus/Scroll/Tablet/Free), remaining Anlas (fixed + purchased), and V5 weekly quota remaining percentage.",
+            "parameters": {"type": "object", "properties": {}},
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "get_gallery_item_detail",
+            "description": "Read the FULL, UNTRUNCATED prompt, negative prompt (UC), model, seed, steps, scale, sampler, characters, artist mix, and file path for a saved gallery item by item_id.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "item_id": {"type": "integer", "description": "Gallery item ID"},
+                },
+                "required": ["item_id"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "inspect_local_png_metadata",
+            "description": "Read NovelAI PNG metadata (full prompt, UC, artist mix, seed, model, steps, scale, sampler) directly from ANY local PNG file path on this computer (e.g. E:\\photo\\xxx.png), without needing to copy it into outputs/.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "file_path": {"type": "string", "description": "Absolute local path to a PNG image file"},
+                },
+                "required": ["file_path"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "list_local_directory",
+            "description": "List files and folders inside a local directory on this computer (for finding reference images, old PNG recipes, or organizing folders).",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "dir_path": {"type": "string", "description": "Absolute local folder path (e.g. E:\\photo\\merina)"},
+                    "limit": {"type": "integer", "description": "Max entries to return (default 40, max 100)"},
+                },
+                "required": ["dir_path"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "read_local_text_file",
+            "description": "Read a local text/markdown/json/wildcard file on this computer (up to 32KB).",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "file_path": {"type": "string", "description": "Absolute local path to the text file"},
+                },
+                "required": ["file_path"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "run_local_command",
+            "description": "Run a PowerShell command in the local Windows environment (only available when the user explicitly enables '允许 Agent 执行本机命令' in Settings). Use for file organization, batch inspection, or local scripting when requested.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "command": {"type": "string", "description": "PowerShell command to execute"},
+                    "cwd": {"type": "string", "description": "Optional working directory"},
+                },
+                "required": ["command"],
+            },
+        },
+    },
 ]
 
 CREATOR_MEMORY_PATH = DATA_DIR / "agent_memory.md"
@@ -604,6 +684,7 @@ MUTATING_AGENT_TOOLS = {
     "manage_mix_presets",
     "manage_gallery_items",
     "update_creator_memory",
+    "run_local_command",
 }
 
 
@@ -798,7 +879,8 @@ def _build_agent_system_prompt(
    - **Visual Inspection Tools**: When the user asks you to look at / critique / compare images, call `inspect_canvas_stage` (for the current central canvas) or `inspect_gallery_images` (for specific saved gallery IDs) or `inspect_artist_previews` (for artist preview cards) so you inspect the actual pixels rather than guessing!
    - You can also manage the user's **Artist Catalog** (`manage_artist_catalog`, `manage_mix_presets`) and **Artwork Gallery** (`manage_gallery_items`: favorite/unfavorite, add searchable notes, load past artworks to workbench, sync disk folder, or delete explicitly requested item IDs).
    - **Batch Artist Import & Research Discipline**: When the user gives you multiple artist tags (2–100+), ALWAYS use `manage_artist_catalog(action="batch_add", artists=[...], generate_preview=true, model="nai-diffusion-4-5-full")` in ONE single tool call instead of calling `add` one by one! Use `lookup_danbooru_artists(tags=[...])` (up to 12 tags per call) to gather real Danbooru post counts, Pixiv/X URLs, wiki info & top visual tags, use `inspect_artist_previews(artist_ids=[...])` to visually inspect generated preview cards, and use `manage_artist_catalog(action="batch_update", updates=[...])` to bulk-apply categories, descriptions & style tags cleanly. Keep reasoning concise on large lists so you never exhaust output tokens.
-   - Never claim you changed the workbench or ran a tool unless you actually called the tool!
+   - **Local Environment & Full Recipe Access**: You have `get_novelai_account` (check Opus/Anlas/V5 quota), `get_gallery_item_detail` (read FULL untruncated prompt/UC/params of any gallery ID), `inspect_local_png_metadata` (extract full NovelAI PNG metadata from ANY local drive path like `E:\\...`), `list_local_directory`, `read_local_text_file`, and (when enabled by user in Settings) `run_local_command`. Use `get_gallery_item_detail` instead of repeating `query_gallery` when you need the full prompt!
+   - **IRONCLAD ANTI-HALLUCINATION RULE**: Whenever the user asks to write, replace, clean, remove, restore, or load prompts/parameters into the workbench (even if they don't name exact tools, e.g. "把特效去掉", "还原提示词", "换成夜景"), you MUST actually call `patch_prompt_blocks`, `remove_prompt_tags`, `load_oc_character`, or `set_workbench_params` in the same turn! NEVER claim "已写入 / 已清理 / 已替换 / 已还原 ✅" in text unless you actually invoked the corresponding mutating tool!
 4. **Progressive Skill Disclosure**:
    - Available skills are listed in `<available_skills>`. When a task clearly fits one, call `read_skill(name)` to load its full playbook before acting.
 5. **Concise, Helpful Chinese Replies + Quick Replies**:
@@ -996,7 +1078,74 @@ def _execute_studio_tool(
             for r in rows
         ]
         total_matched = count_gallery(search=search, favorite_only=fav)
-        return json.dumps({"total_matched": total_matched, "items": compact}, ensure_ascii=False), f"查询图库记录 -> {len(compact)}/{total_matched} 张", None
+        return json.dumps({"total_matched": total_matched, "items": compact, "hint": "如需完整未截断提示词请调用 get_gallery_item_detail(item_id)"}, ensure_ascii=False), f"查询图库记录 -> {len(compact)}/{total_matched} 张", None
+
+    if name == "get_gallery_item_detail":
+        gid = int(args.get("item_id") or 0)
+        item = get_gallery_item(gid)
+        if not item:
+            return json.dumps({"ok": False, "error": f"未找到图库记录 id={gid}"}, ensure_ascii=False), f"未找到图库 #{gid}", None
+        return json.dumps({"ok": True, "item": item}, ensure_ascii=False), f"读取图库 #{gid} 完整配方", None
+
+    if name == "inspect_local_png_metadata":
+        cfg = load_config()
+        if not cfg.get("agent_local_fs_enabled", True):
+            return json.dumps({"ok": False, "error": "本机文件读取权限已关闭，请在「设置 → Studio Agent 本机环境权限」中开启。"}, ensure_ascii=False), "本机文件权限未开启", None
+        raw_p = str(args.get("file_path") or "").strip().strip('"').strip("'")
+        if not raw_p:
+            return json.dumps({"ok": False, "error": "请提供有效的本地 PNG 文件路径"}, ensure_ascii=False), "缺少文件路径", None
+        p = Path(raw_p)
+        if not p.is_file():
+            return json.dumps({"ok": False, "error": f"文件不存在: {raw_p}"}, ensure_ascii=False), "本地文件不存在", None
+        if p.stat().st_size > 40 * 1024 * 1024:
+            return json.dumps({"ok": False, "error": "文件超过 40MB 上限"}, ensure_ascii=False), "文件过大", None
+        try:
+            from .png_metadata import extract_novelai_metadata
+            meta = extract_novelai_metadata(p.read_bytes())
+            return json.dumps({"ok": True, "file_path": str(p), "metadata": meta}, ensure_ascii=False), f"解析本地 PNG 元数据 ({p.name})", None
+        except Exception as exc:
+            return json.dumps({"ok": False, "error": f"解析 PNG 元数据失败: {exc}"}, ensure_ascii=False), "PNG 元数据解析失败", None
+
+    if name == "list_local_directory":
+        cfg = load_config()
+        if not cfg.get("agent_local_fs_enabled", True):
+            return json.dumps({"ok": False, "error": "本机文件读取权限已关闭，请在设置中开启。"}, ensure_ascii=False), "本机文件权限未开启", None
+        raw_d = str(args.get("dir_path") or "").strip().strip('"').strip("'")
+        lim = max(1, min(100, int(args.get("limit") or 40)))
+        d = Path(raw_d)
+        if not d.is_dir():
+            return json.dumps({"ok": False, "error": f"目录不存在: {raw_d}"}, ensure_ascii=False), "目录不存在", None
+        entries = []
+        try:
+            for item in sorted(d.iterdir(), key=lambda x: (not x.is_dir(), x.name.lower()))[:lim]:
+                try:
+                    st = item.stat()
+                    entries.append({
+                        "name": item.name,
+                        "path": str(item),
+                        "is_dir": item.is_dir(),
+                        "size_kb": round(st.st_size / 1024, 1) if item.is_file() else None,
+                    })
+                except Exception:
+                    continue
+            return json.dumps({"ok": True, "dir_path": str(d), "count": len(entries), "entries": entries}, ensure_ascii=False), f"列出目录 {d.name} ({len(entries)} 项)", None
+        except Exception as exc:
+            return json.dumps({"ok": False, "error": str(exc)}, ensure_ascii=False), "列出目录失败", None
+
+    if name == "read_local_text_file":
+        cfg = load_config()
+        if not cfg.get("agent_local_fs_enabled", True):
+            return json.dumps({"ok": False, "error": "本机文件读取权限已关闭，请在设置中开启。"}, ensure_ascii=False), "本机文件权限未开启", None
+        raw_p = str(args.get("file_path") or "").strip().strip('"').strip("'")
+        p = Path(raw_p)
+        if not p.is_file():
+            return json.dumps({"ok": False, "error": f"文件不存在: {raw_p}"}, ensure_ascii=False), "文件不存在", None
+        try:
+            raw_bytes = p.read_bytes()[:32768]
+            txt = raw_bytes.decode("utf-8", errors="replace")
+            return json.dumps({"ok": True, "file_path": str(p), "truncated": p.stat().st_size > 32768, "content": txt}, ensure_ascii=False), f"读取本地文件 ({p.name})", None
+        except Exception as exc:
+            return json.dumps({"ok": False, "error": str(exc)}, ensure_ascii=False), "读取文件失败", None
 
     if name == "get_current_model_rules":
         mid = str(args.get("model_id") or model_id)
@@ -2073,6 +2222,41 @@ async def _execute_studio_tool_async(
         return await _inspect_canvas_stage_async(str(args.get("focus") or ""), workbench_state, llm_client, endpoint, headers, llm_model)
     if name == "inspect_gallery_images":
         return await _inspect_gallery_images_async(args.get("item_ids") or [], str(args.get("question") or ""), llm_client, endpoint, headers, llm_model)
+    if name == "get_novelai_account":
+        from .nai_client import fetch_account_status
+        acc = await fetch_account_status(load_config())
+        return json.dumps(acc, ensure_ascii=False), f"查询 NovelAI 账户 ({acc.get('tier_name') or '未连接'})", None
+    if name == "run_local_command":
+        cfg = load_config()
+        if not cfg.get("agent_local_shell_enabled", False):
+            return json.dumps({"ok": False, "error": "本机命令执行权限未开启。请前往「设置与 Agent → 本机环境权限」开启「允许 Agent 执行本机命令」后再试。"}, ensure_ascii=False), "本机命令权限未开启", None
+        cmd = str(args.get("command") or "").strip()
+        cwd = str(args.get("cwd") or "").strip() or str(BASE_DIR)
+        if not cmd:
+            return json.dumps({"ok": False, "error": "command 不能为空"}, ensure_ascii=False), "缺少命令", None
+        if not Path(cwd).is_dir():
+            cwd = str(BASE_DIR)
+        try:
+            proc = await asyncio.create_subprocess_exec(
+                "powershell", "-NoProfile", "-Command", cmd,
+                cwd=cwd,
+                stdout=asyncio.subprocess.PIPE,
+                stderr=asyncio.subprocess.PIPE,
+            )
+            try:
+                out_b, err_b = await asyncio.wait_for(proc.communicate(), timeout=20.0)
+            except asyncio.TimeoutError:
+                proc.kill()
+                return json.dumps({"ok": False, "error": "命令执行超过 20 秒已强制中止"}, ensure_ascii=False), "本机命令超时", None
+            stdout_s = out_b.decode("utf-8", errors="replace")[:8000]
+            stderr_s = err_b.decode("utf-8", errors="replace")[:4000]
+            return (
+                json.dumps({"ok": proc.returncode == 0, "exit_code": proc.returncode, "stdout": stdout_s, "stderr": stderr_s}, ensure_ascii=False),
+                f"执行本机命令 (exit={proc.returncode})",
+                None,
+            )
+        except Exception as exc:
+            return json.dumps({"ok": False, "error": str(exc)}, ensure_ascii=False), "执行本机命令失败", None
     return _execute_studio_tool(name, args, workbench_state, live_blocks)
 
 
@@ -2401,6 +2585,30 @@ async def stream_studio_agent(
                                 "上一轮输出因推理过长被截断且正文为空。请立刻精简内部推理："
                                 "如需处理多位画师请用 manage_artist_catalog(action='batch_add'/'batch_update') 一次批量完成，"
                                 "或直接给出简洁清晰的中文答复。"
+                            ),
+                        }
+                    )
+                    continue
+                # Anti-hallucination guard: in Agent mode, if the LLM claims it modified/wrote/cleaned
+                # the workbench WITHOUT invoking any mutating tool, force 1 self-correction round!
+                _claim_pat = r"(已写入|已清理|已替换|已还原|已更新工作台|已同步更新|已移除|已应用到|已加载到|已载入工作台|已按你的要求修改|已帮你改好)"
+                if (
+                    norm_mode == "agent"
+                    and not ui_actions
+                    and not locals().get("_hallucination_retried", False)
+                    and content_txt
+                    and re.search(_claim_pat, content_txt)
+                ):
+                    _hallucination_retried = True
+                    yield sse("status", {"text": "检测到未实际调用写入工具，正在自动补执行工作台同步..."})
+                    messages.append({"role": "assistant", "content": content_txt})
+                    messages.append(
+                        {
+                            "role": "user",
+                            "content": (
+                                "【系统核验拦截】你刚才在回复中声称已修改/清理/写入/还原工作台，但本轮实际未调用任何修改工具"
+                                "（patch_prompt_blocks / remove_prompt_tags / load_oc_character / set_workbench_params）。"
+                                "请立刻实际调用对应工具把修改真正落到工作台，然后再用简短中文确认。"
                             ),
                         }
                     )

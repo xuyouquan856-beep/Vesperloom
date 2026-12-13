@@ -53,6 +53,8 @@ DEFAULT_CONFIG: Dict[str, Any] = {
     "splash_custom_image": "",
     "splash_enabled": True,
     "onboarding_completed": False,
+    "agent_local_fs_enabled": True,
+    "agent_local_shell_enabled": False,
 }
 
 

@@ -1152,6 +1152,12 @@ const AGENT_TOOL_LABELS = {
   inspect_gallery_images: "视觉对比图库作品",
   update_creator_memory: "更新个人审美记忆",
   present_creative_proposals: "生成灵感方案卡片",
+  get_novelai_account: "查询 NovelAI 账户与点数",
+  get_gallery_item_detail: "读取图库完整配方",
+  inspect_local_png_metadata: "解析本机 PNG 完整元数据",
+  list_local_directory: "浏览本机文件夹",
+  read_local_text_file: "读取本机文本文件",
+  run_local_command: "执行本机 PowerShell 命令",
 };
 
 function _friendlyToolLabel(name) {

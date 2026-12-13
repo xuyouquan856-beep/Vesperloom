@@ -5075,6 +5075,18 @@ function populateSettingsForm() {
     llmAgentSw.classList.toggle("on", on);
     llmAgentSw.setAttribute("aria-checked", String(on));
   }
+  const fsSw = document.getElementById("settings-agent-fs-switch");
+  if (fsSw) {
+    const fsOn = state.config.agent_local_fs_enabled !== false;
+    fsSw.classList.toggle("on", fsOn);
+    fsSw.setAttribute("aria-checked", String(fsOn));
+  }
+  const shSw = document.getElementById("settings-agent-shell-switch");
+  if (shSw) {
+    const shOn = Boolean(state.config.agent_local_shell_enabled);
+    shSw.classList.toggle("on", shOn);
+    shSw.setAttribute("aria-checked", String(shOn));
+  }
   const badge = document.getElementById("structured-agent-model-badge");
   if (badge) badge.textContent = state.config.llm_model || "qwen4-max";
   const statusPill = document.getElementById("settings-llm-status-pill");
@@ -6848,9 +6860,73 @@ function getCursorTagFragment(el) {
   };
 }
 
+async function toggleAgentLocalPermission(kind) {
+  const isFs = kind === "fs";
+  const key = isFs ? "agent_local_fs_enabled" : "agent_local_shell_enabled";
+  const cur = isFs ? state.config[key] !== false : Boolean(state.config[key]);
+  const next = !cur;
+  state.config[key] = next;
+  const sw = document.getElementById(isFs ? "settings-agent-fs-switch" : "settings-agent-shell-switch");
+  if (sw) {
+    sw.classList.toggle("on", next);
+    sw.setAttribute("aria-checked", String(next));
+  }
+  try {
+    const res = await fetch("/api/config", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ [key]: next, skip_account_check: true }),
+    });
+    if (res.ok) {
+      const data = await res.json();
+      if (data.config) state.config = data.config;
+      showToast(
+        isFs
+          ? (next ? "已开启 Agent 本机文件与 PNG 元数据读取权限" : "已关闭 Agent 本机文件读取权限")
+          : (next ? "已开启 Agent 本机 PowerShell 命令执行权限" : "已关闭 Agent 本机命令执行权限")
+      );
+    }
+  } catch (e) {
+    showToast("保存权限设置失败：" + e.message);
+  }
+}
+
+function hideInlineAutocompleteMenu() {
+  const menu = document.getElementById("inline-autocomplete-menu");
+  if (menu) menu.classList.add("hidden");
+  state.inlineMatches = [];
+}
+
+function positionInlineAutocompleteMenu(menu, el) {
+  if (!menu || !el) return;
+  if (menu.parentElement !== document.body) {
+    document.body.appendChild(menu);
+  }
+  menu.classList.add("is-portal");
+  const rect = el.getBoundingClientRect();
+  const targetW = Math.max(260, Math.min(420, rect.width));
+  menu.style.width = `${Math.round(targetW)}px`;
+  menu.classList.remove("hidden");
+  const mRect = menu.getBoundingClientRect();
+  let left = rect.left;
+  if (left + mRect.width > window.innerWidth - 12) {
+    left = Math.max(12, window.innerWidth - mRect.width - 12);
+  }
+  let top = rect.bottom + 5;
+  if (top + mRect.height > window.innerHeight - 12 && rect.top - mRect.height - 5 > 12) {
+    top = rect.top - mRect.height - 5;
+  }
+  menu.style.left = `${Math.round(left)}px`;
+  menu.style.top = `${Math.round(top)}px`;
+}
+
 function setupInlineAutocomplete() {
   const menu = document.getElementById("inline-autocomplete-menu");
   if (!menu) return;
+  if (menu.parentElement !== document.body) {
+    document.body.appendChild(menu);
+  }
+  menu.classList.add("is-portal");
 
   const handleInput = el => {
     state.inlineTarget = el;
@@ -6858,8 +6934,7 @@ function setupInlineAutocomplete() {
     if (!frag || frag.length < 2) {
       clearTimeout(_inlineTimer);
       if (_inlineController) _inlineController.abort();
-      menu.classList.add("hidden");
-      state.inlineMatches = [];
+      hideInlineAutocompleteMenu();
       return;
     }
     if (frag.startsWith("__")) {
@@ -6904,71 +6979,244 @@ function setupInlineAutocomplete() {
       e.preventDefault();
       acceptInlineSuggestion(state.inlineSelIdx);
     } else if (e.key === "Escape") {
-      menu.classList.add("hidden");
+      e.preventDefault();
+      hideInlineAutocompleteMenu();
     }
   };
 
-  ["prompt-input", "uc-input"].forEach(id => {
+  [
+    "prompt-input",
+    "uc-input",
+    "block-artist-input",
+    "block-character-input",
+    "block-lighting-input",
+    "block-negative-input",
+    "ps-artist-input",
+    "ps-character-input",
+    "ps-lighting-input",
+    "ps-negative-input",
+  ].forEach(id => {
     const el = document.getElementById(id);
     if (!el) return;
     el.addEventListener("input", () => handleInput(el));
     el.addEventListener("keydown", e => handleKeyDown(el, e));
+    el.addEventListener("blur", () => setTimeout(() => {
+      if (document.activeElement !== el) hideInlineAutocompleteMenu();
+    }, 150));
   });
 
-  document.getElementById("char-slots-list")?.addEventListener("input", e => {
-    if (e.target.classList.contains("char-prompt-ta")) handleInput(e.target);
-  });
+  const charList = document.getElementById("char-slots-list");
+  if (charList) {
+    charList.addEventListener("input", e => {
+      if (e.target.classList.contains("char-prompt-ta")) handleInput(e.target);
+    });
+    charList.addEventListener("keydown", e => {
+      if (e.target.classList.contains("char-prompt-ta")) handleKeyDown(e.target, e);
+    });
+  }
+  window.addEventListener("resize", hideInlineAutocompleteMenu);
 }
 
 function renderInlineMenu() {
   const menu = document.getElementById("inline-autocomplete-menu");
   if (!menu) return;
-  if (state.inlineTarget?.parentElement?.classList.contains("relative") && menu.parentElement !== state.inlineTarget.parentElement) {
-    state.inlineTarget.parentElement.appendChild(menu);
-  }
-  if (!state.inlineMatches.length) {
+  if (!state.inlineMatches.length || !state.inlineTarget) {
     menu.classList.add("hidden");
     return;
   }
   menu.innerHTML = state.inlineMatches
     .map(
       (m, i) => `
-      <button type="button" onclick="acceptInlineSuggestion(${i})" class="ui-menu-item w-full flex items-center justify-between px-3 py-1 text-left text-[12.5px] ${
+      <button type="button" onmousedown="event.preventDefault(); acceptInlineSuggestion(${i})" class="ui-menu-item w-full flex items-center justify-between gap-2 px-3 py-1.5 text-left text-[12.5px] ${
         i === state.inlineSelIdx ? "is-selected" : ""
       }">
-        <div class="truncate">
+        <div class="truncate min-w-0">
           <span class="font-mono font-semibold text-[var(--text-primary)]">${escapeHtml(m.tag)}</span>
-          <span class="ml-2 text-[var(--text-muted)]">${escapeHtml(m.cn || "")}</span>
+          ${m.cn ? `<span class="ml-2 text-[11.5px] text-[var(--accent-primary)]">${escapeHtml(m.cn)}</span>` : ""}
         </div>
-        <span class="text-[12px] font-mono text-[var(--text-muted)] shrink-0">${m.count ? (m.count / 1000).toFixed(0) + "k" : m.cat || ""}</span>
+        <span class="text-[11px] font-mono text-[var(--text-muted)] shrink-0">${m.count ? (m.count / 1000).toFixed(0) + "k" : m.cat || ""}</span>
       </button>
     `
     )
     .join("");
-  menu.classList.remove("hidden");
+  positionInlineAutocompleteMenu(menu, state.inlineTarget);
 }
 
 function acceptInlineSuggestion(idx) {
   const el = state.inlineTarget;
   const item = state.inlineMatches[idx];
-  const menu = document.getElementById("inline-autocomplete-menu");
   if (!el || !item) return;
   const { start, end } = getCursorTagFragment(el);
   const leading = start > 0 && el.value[start - 1] === "," ? " " : "";
-  const inserted = leading + item.tag;
-  el.value = el.value.slice(0, start) + inserted + el.value.slice(end);
+  const after = el.value.slice(end);
+  const needsComma = !/^\s*,/.test(after);
+  const inserted = leading + item.tag + (needsComma ? ", " : "");
+  el.value = el.value.slice(0, start) + inserted + after;
   const caret = start + inserted.length;
   el.focus();
   el.setSelectionRange(caret, caret);
-  menu?.classList.add("hidden");
-  state.inlineMatches = [];
+  hideInlineAutocompleteMenu();
   if (el.id === "prompt-input") {
     syncPromptImmediateVisuals("pos");
     runPromptLinter("pos");
   } else if (el.id === "uc-input") {
     syncPromptImmediateVisuals("uc");
     runPromptLinter("uc");
-  } else if (el.classList.contains("char-prompt-ta")) el.dispatchEvent(new Event("input"));
+  } else if (el.id.startsWith("block-")) {
+    syncStructuredToClassic();
+  } else if (el.id.startsWith("ps-")) {
+    schedulePromptStudioSync();
+  } else if (el.classList.contains("char-prompt-ta")) {
+    el.dispatchEvent(new Event("input"));
+  }
+}
+
+// ================= Large Prompt Studio Modal & Bilingual Tag Translator =================
+let _psSyncTimer = null;
+const _tagCnCache = {};
+
+function openPromptStudioModal() {
+  if (state.promptWorkspaceMode === "classic" && typeof syncClassicToStructured === "function") {
+    syncClassicToStructured();
+  }
+  const map = [
+    ["ps-artist-input", "block-artist-input"],
+    ["ps-character-input", "block-character-input"],
+    ["ps-lighting-input", "block-lighting-input"],
+    ["ps-negative-input", "block-negative-input"],
+  ];
+  map.forEach(([dst, src]) => {
+    const dEl = document.getElementById(dst);
+    const sEl = document.getElementById(src);
+    if (dEl && sEl) dEl.value = sEl.value || "";
+  });
+  document.getElementById("prompt-studio-modal")?.classList.remove("hidden");
+  renderPromptStudioChips();
+  translatePromptStudioTags(false);
+}
+
+function closePromptStudioModal() {
+  hideInlineAutocompleteMenu();
+  document.getElementById("prompt-studio-modal")?.classList.add("hidden");
+}
+
+function savePromptStudioModal() {
+  const map = [
+    ["block-artist-input", "ps-artist-input"],
+    ["block-character-input", "ps-character-input"],
+    ["block-lighting-input", "ps-lighting-input"],
+    ["block-negative-input", "ps-negative-input"],
+  ];
+  map.forEach(([dst, src]) => {
+    const dEl = document.getElementById(dst);
+    const sEl = document.getElementById(src);
+    if (dEl && sEl) dEl.value = sEl.value || "";
+  });
+  if (typeof syncStructuredToClassic === "function") syncStructuredToClassic();
+  closePromptStudioModal();
+  showToast("已将大视窗提示词同步到工作台");
+}
+
+function _getPromptStudioBlocks() {
+  return [
+    { key: "artist", title: "01 · 画师串", id: "ps-artist-input" },
+    { key: "character", title: "02 · 主体与角色", id: "ps-character-input" },
+    { key: "lighting", title: "03 · 光影与场景", id: "ps-lighting-input" },
+    { key: "negative", title: "04 · 负面规避 (UC)", id: "ps-negative-input" },
+  ];
+}
+
+function schedulePromptStudioSync() {
+  renderPromptStudioChips();
+  clearTimeout(_psSyncTimer);
+  _psSyncTimer = setTimeout(() => translatePromptStudioTags(false), 320);
+}
+
+function removePromptStudioTag(inputId, tagIdx) {
+  const el = document.getElementById(inputId);
+  if (!el) return;
+  const segs = el.value.split(",").map(s => s.trim()).filter(Boolean);
+  if (tagIdx < 0 || tagIdx >= segs.length) return;
+  segs.splice(tagIdx, 1);
+  el.value = segs.join(", ");
+  renderPromptStudioChips();
+}
+
+function renderPromptStudioChips() {
+  const listEl = document.getElementById("ps-chips-list");
+  const totalEl = document.getElementById("ps-total-count");
+  if (!listEl) return;
+  let totalCount = 0;
+  let unknownCount = 0;
+  const html = _getPromptStudioBlocks()
+    .map(b => {
+      const val = document.getElementById(b.id)?.value || "";
+      const segs = val.split(",").map(s => s.trim()).filter(Boolean);
+      totalCount += segs.length;
+      if (!segs.length) return "";
+      const chips = segs
+        .map((seg, i) => {
+          const cn = _tagCnCache[seg] || "";
+          if (!cn) unknownCount += 1;
+          return `<span class="ps-tag-chip">
+            <span class="font-mono text-[var(--text-primary)] truncate">${escapeHtml(seg)}</span>
+            ${cn ? `<span class="ps-cn shrink-0">${escapeHtml(cn)}</span>` : ""}
+            <button type="button" onclick="removePromptStudioTag('${b.id}', ${i})" class="ps-rm" title="移除该词条">×</button>
+          </span>`;
+        })
+        .join("");
+      return `<div class="space-y-1.5">
+        <div class="text-[11.5px] font-semibold text-[var(--text-secondary)]">${b.title} <span class="font-mono opacity-65">(${segs.length})</span></div>
+        <div class="flex flex-wrap gap-1.5">${chips}</div>
+      </div>`;
+    })
+    .filter(Boolean)
+    .join("");
+
+  listEl.innerHTML = html || `<div class="text-[12px] text-[var(--text-muted)]">左侧输入提示词后，这里会自动拆解并展示中文释义</div>`;
+  if (totalEl) totalEl.textContent = `${totalCount} tags`;
+  const hintEl = document.getElementById("ps-unknown-hint");
+  if (hintEl) {
+    hintEl.textContent = unknownCount > 0 ? `${unknownCount} 个生词可点上方「AI 补全中文释义」` : "全部词条已有中文释义 ✓";
+  }
+}
+
+async function translatePromptStudioTags(useLlm = false) {
+  const allSegs = [];
+  _getPromptStudioBlocks().forEach(b => {
+    const val = document.getElementById(b.id)?.value || "";
+    val.split(",").map(s => s.trim()).filter(Boolean).forEach(s => {
+      if (useLlm || !_tagCnCache[s]) allSegs.push(s);
+    });
+  });
+  if (!allSegs.length) {
+    renderPromptStudioChips();
+    return;
+  }
+  const btn = document.getElementById("ps-ai-translate-btn");
+  if (useLlm && btn) { btn.disabled = true; btn.textContent = "AI 翻译中..."; }
+  try {
+    const res = await fetch("/api/tags/translate", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ tags: allSegs, use_llm: useLlm }),
+    });
+    if (res.ok) {
+      const data = await res.json();
+      Object.assign(_tagCnCache, data.translations || {});
+      renderPromptStudioChips();
+      if (useLlm) {
+        showToast(data.llm_translated ? `AI 已补全 ${data.llm_translated} 个词条的中文释义` : "所有词条已翻译完成");
+      }
+    }
+  } catch (e) {
+    if (useLlm) showToast("翻译失败：" + e.message);
+  } finally {
+    if (useLlm && btn) {
+      btn.disabled = false;
+      btn.innerHTML = '<svg class="ui-ic-sm ui-ic text-[var(--accent-primary)]" aria-hidden="true"><use href="#ic-agent"/></svg><span>AI 补全中文释义</span>';
+    }
+  }
 }
 
 // ================= V2.1 Stage Zoom/Pan, Clipboard, Lightbox & Draggable Char Dots =================

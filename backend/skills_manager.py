@@ -7,7 +7,7 @@ from .config import DATA_DIR
 SKILLS_DIR = DATA_DIR / "skills"
 SKILLS_DIR.mkdir(parents=True, exist_ok=True)
 
-CURRENT_SKILL_VERSION = 6
+CURRENT_SKILL_VERSION = 7
 
 BUILTIN_SKILLS: List[Dict[str, str]] = [
     {
@@ -42,24 +42,51 @@ BUILTIN_SKILLS: List[Dict[str, str]] = [
     {
         "name": "character-fanart-research",
         "title": "同人角色考据与精准还原",
-        "description": "画动漫/游戏具体角色前先查 Danbooru 官方角色 Tag、作品 Tag 与高分作品真实外貌/服装特征，杜绝凭记忆瞎编发色或服饰。",
-        "triggers": "角色, 同人, 还原, 考据, 动漫, 游戏, 二创, 原作, 人物设定, Danbooru, 魔女审判",
+        "description": "画动漫/游戏具体角色前先查 Danbooru 官方角色 Tag、作品 Tag 与高分作品真实外貌/服装特征，并针对异格/换装形态与 Precise Reference 场景避免 Tag 污染。",
+        "triggers": "角色, 同人, 还原, 考据, 动漫, 游戏, 二创, 原作, 人物设定, Danbooru, 魔女审判, ES, AS, Alter, 异格, 换装",
         "content": """# Anime & Game Character Fanart Research Protocol
 
-当用户要求画某部动漫、轻小说或游戏的具体角色（尤其是新番/新游角色）时，**严禁凭记忆猜发色、瞳色或服装细节**，必须严格执行以下三步：
+当用户要求画某部动漫、轻小说或游戏的具体角色时，**严禁凭记忆猜发色、瞳色或服装细节**，必须严格执行以下四步：
 
 ## 1. 先查 Danbooru 真实角色档案
 - 立即调用 `lookup_danbooru_character(character_query=..., series_query=...)`（支持罗马音、英文、日文原名，如 `tachibana_sherry` / `橘シェリー`）。
-- 从返回结果中提取：
-  1. **官方角色 Tag 与作品 Tag**（如 `tachibana sherry, mahou shoujo no majo saiban`），写入 `character` 区块头部（紧跟 `1girl, solo` 之后）。
-  2. **`top_appearance_tags` 与 `wiki_excerpt`** 中的真实发型、发色、瞳色、帽子/发饰与标志性服装标签（例如 `short hair, blue hair, braided hair rings, orange eyes, deerstalker, black capelet`）。
+- 重点核查：`post_count`（熟度）、`top_appearance_tags` 与 `wiki_excerpt` 是否和用户提供的参考图/指定形态一致。
 
-## 2. 结合熟度决定补强策略
-- **高熟度角色（`post_count >= 200`）**：以官方角色 Tag 为核心，补强 4~6 个关键标志性外观词即可，避免冗余词反而锁死动作。
-- **新作品/低熟度角色（`post_count < 200`）**：在官方 Tag 之外，必须把 `top_appearance_tags` 里验证过的发型、发色、瞳色与服装结构完整写出，确保 V5 精准还原原作神韵。
+## 2. 异格 / 换装 / 低熟度防污染铁律（极重要！）
+- **若用户画的是特殊形态/异格/换装**（如 ES / AS / Alter / 泳装 / 礼服），或 Danbooru 样本主要是普通形态（发色/发型/服装与参考图明显不同），或角色 `post_count < 80`：
+  - **严禁硬挂普通形态的官方角色 Tag**（否则会把普通形态的短发、旧衣服或原版背景硬塞进画面造成严重污染！）。
+  - **同时谨慎挂作品 Tag**（如 `another eden` 常带出废墟、机甲、大场景），如果用户只要纯净人物或配合 Precise Reference，**不要挂作品 Tag**，并在 `negative` 中针对性屏蔽普通形态特征。
+  - 改用纯视觉显式描述：把参考图与设定里的发色、发型、瞳色/特殊瞳孔（如 `slit pupils`）、核心配饰与服装结构精准写出。
+- **若为高熟度常规形态（`post_count >= 200` 且与目标一致）**：以官方角色 Tag 为核心，补强 4~6 个关键标志性外观词即可。
 
-## 3. 优先检索原作人设师或契合画师
-- 随后调用 `search_artist_catalog` 搜索本地画师库，优先检查是否已收录**该作官方人设师**或氛围高度匹配的画师，配权 `0.75–0.9` 写入 `artist` 区块，再按场景氛围搭配构图与光影。
+## 3. Precise Reference 协同原则
+- 若用户明确表示正在使用 **Precise Reference（角色 / 服装 / 角色+服装）**：
+  - 辅助提示词应**克制、精准、不与参考图打架**，重点补强参考图容易弱化的细节（如特殊瞳孔、表情、构图景别、干净背景）。
+  - **不要擅自往 `artist` 区块塞入一堆高权重画师串**（除非用户要求换画风），也**不要擅自添加巨型场景/满屏雷电特效**喧宾夺主。
+
+## 4. 落实修改铁律
+- 完成考据后，在 Agent 模式下必须**实际调用 `patch_prompt_blocks`** 将配方写入工作台；严禁只在文字里口头说“已写入”。
+""",
+    },
+    {
+        "name": "precise-reference-mastery",
+        "title": "Precise Reference 精准参考与服装锁定",
+        "description": "NovelAI V5 / V4.5 Precise Reference（角色/画风/服装参考与 Prefer same outfit）的最佳配合提示词写法与调参指南。",
+        "triggers": "precise, 精准参考, 服装参考, outfit, 参考图, 角色参考, 强度, 保持穿搭, 同款穿搭",
+        "content": """# NovelAI V5 / V4.5 Precise Reference Mastery
+
+## 1. V5 vs V4.5 机制差异
+- **V5 Full / V5 Curated**：支持 `character`、`style`、`character&style`、全新 `outfit`（仅服装）、`character&outfit`、`character&style&outfit`，并在角色参考下支持「保持同款穿搭 (Prefer same outfit)」。V5 已移除 `fidelity` 滑块，单一 `strength` 范围扩展至 **`0 ~ 5.0`**（`1.0` 为基准）。
+- **V5 Medium Effort**：不支持 Precise Reference（需切回 V5 Full）。
+- **局部重绘 / 扩图**：NovelAI 暂不支持在 `infill` / `outpaint` 中同时挂载 Precise Reference。
+
+## 2. 角色与画风分离调权技巧
+- 单张参考图只对应一个主强度值；若希望**角色强度**与**画风强度**分开控制，指导用户将参考图上传两次：第 1 条选 `仅角色`（如 `1.0`），第 2 条选 `仅画风`（如 `0.45`）。
+
+## 3. 辅助提示词写作铁律
+1. **避免与参考图冲突**：参考图已经锁定的核心造型不要写互相矛盾的标签；重点强化容易丢失的小特征（如 `slit pupils`, `hairband`, `detached sleeves`, 特定表情 `serious` / `slight smile`）。
+2. **克制场景与特效**：除非用户要求大场景，否则优先用干净构图（`simple background` 或柔和光影）先验证角色/服装还原度，再叠加环境。
+3. **修改必调工具**：调整提示词时必须调用 `patch_prompt_blocks` 或 `remove_prompt_tags`，确保工作台实时同步。
 """,
     },
     {
